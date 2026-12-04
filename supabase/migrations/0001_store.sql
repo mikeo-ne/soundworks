@@ -1,0 +1,7 @@
+-- Kampala Soundworks database (applied to Supabase project sdltppipahxswuxfxfoa on 2026-12-04).
+-- Kept here as the record of the schema; see the Supabase dashboard for the live state.
+-- Tables: settings, profiles, accounts, admins, products, product_links, orders, order_items,
+-- licence_usage, cart_items, offers, jobs, payouts. Storage: covers (public), previews (public),
+-- deliverables (private; paid buyers read via can_download()).
+-- Functions: handle_new_user, is_admin, tier_grants, can_download, make_offer, respond_offer,
+-- set_job_status, assign_job, count_play, producer_earnings, request_payout, mark_payout_paid, service_counts.
