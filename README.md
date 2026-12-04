@@ -22,3 +22,5 @@ Environment (`.env`): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (public valu
 2. In Supabase → Edge Functions → Secrets, add `FLW_SECRET_KEY` and `FLW_WEBHOOK_HASH`.
 3. In Flutterwave → Settings → Webhooks, set the URL to `https://sdltppipahxswuxfxfoa.supabase.co/functions/v1/flw-webhook` and the same secret hash.
 4. In the site's Store admin page, switch Payments from Test to Live.
+
+Live site: https://kampala-soundworks.vercel.app (every push to main deploys automatically).
