@@ -3,12 +3,12 @@
 A beat store for Kampala producers and artists.
 
 - **Producers** sign up, upload beats (preview, untagged MP3, WAV, stems) and kits or sound packs, price each licence, run package deals, accept offers, take mixing / mastering / remake jobs and request MoMo or Airtel payouts.
-- **Artists** browse the 3D crate and shelf, preview, keep a bag that follows them across devices, check out with MTN MoMo, Airtel Money, card or bank (Flutterwave), then download their files and licence documents from My library.
+- **Artists** browse the 3D crate and shelf, preview, keep a bag that follows them across devices, check out with MTN MoMo or Airtel Money (PIN prompt straight to their phone) or Visa / Mastercard, all through Relworx, then download their files and licence documents from My library.
 
 ## Stack
 - React + Vite + Tailwind, Three.js crate (lazy-loaded)
-- Supabase: Postgres with row-level security, Auth, Storage, Edge Functions (`create-order`, `verify-payment`, `flw-webhook`)
-- Flutterwave hosted checkout for payments
+- Supabase: Postgres with row-level security, Auth, Storage, Edge Functions (`create-order`, `verify-payment`, `relworx-webhook`, `relworx-return`)
+- Relworx for payments: mobile money prompts (UGX 500 – 5,000,000) and a Visa/Mastercard page (UGX 2,000 – 5,000,000)
 
 ## Run locally
 ```
@@ -17,10 +17,16 @@ npm run dev
 ```
 Environment (`.env`): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (public values).
 
-## Going live with payments
-1. Create a Flutterwave business account and get the secret key.
-2. In Supabase → Edge Functions → Secrets, add `FLW_SECRET_KEY` and `FLW_WEBHOOK_HASH`.
-3. In Flutterwave → Settings → Webhooks, set the URL to `https://sdltppipahxswuxfxfoa.supabase.co/functions/v1/flw-webhook` and the same secret hash.
-4. In the site's Store admin page, switch Payments from Test to Live.
+## Going live with payments (Relworx)
+1. Sign up at https://payments.relworx.com/users/sign_up, create a **business account** and note its **account number**.
+2. Generate an **API key** (dashboard → API keys).
+3. Open the business account → settings and copy the **webhook key**. Set:
+   - Webhook URL: `https://sdltppipahxswuxfxfoa.supabase.co/functions/v1/relworx-webhook` (exactly, no trailing slash)
+   - Auto Return URL (card payments): `https://sdltppipahxswuxfxfoa.supabase.co/functions/v1/relworx-return`
+4. In Supabase → Edge Functions → Secrets, add `RELWORX_API_KEY`, `RELWORX_ACCOUNT_NO` and `RELWORX_WEBHOOK_KEY`.
+5. Do one small real payment (UGX 500 on MoMo) with the store in Live mode, then check the order shows as paid.
+6. In the site's Store admin page, switch Payments from Test to Live.
+
+How a payment is confirmed: checkout asks Relworx for the payment's status every few seconds while the buyer approves the prompt; the webhook covers buyers who close the tab. Nothing unlocks until Relworx itself reports the payment as successful for the full amount.
 
 Live site: https://kampala-soundworks.vercel.app (every push to main deploys automatically).

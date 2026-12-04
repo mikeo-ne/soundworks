@@ -185,10 +185,68 @@ export async function finalize(db: SupabaseClient, orderId: string, providerTx: 
   return true;
 }
 
-export async function flwVerifyByRef(txRef: string) {
-  const key = Deno.env.get("FLW_SECRET_KEY");
-  if (!key) throw new Error("Payments are not configured yet");
-  const r = await fetch("https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=" + encodeURIComponent(txRef), { headers: { Authorization: "Bearer " + key } });
-  const j = await r.json();
-  return j?.data;
+/* ── Relworx (MTN MoMo, Airtel Money, Visa/Mastercard in UGX) ── */
+const RX = "https://payments.relworx.com/api";
+export const MOMO_MIN = 500, MOMO_MAX = 5_000_000, CARD_MIN = 2_000, CARD_MAX = 5_000_000;
+export function rxConfig() {
+  const key = Deno.env.get("RELWORX_API_KEY"), account = Deno.env.get("RELWORX_ACCOUNT_NO");
+  return key && account ? { key, account } : null;
+}
+async function rx(path: string, init: RequestInit = {}) {
+  const c = rxConfig();
+  if (!c) throw new Error("Payments are not switched on yet");
+  const r = await fetch(RX + path, { ...init, headers: { "Content-Type": "application/json", Accept: "application/vnd.relworx.v2", Authorization: "Bearer " + c.key, ...(init.headers ?? {}) } });
+  const j = await r.json().catch(() => ({}));
+  return { ok: r.ok, j: j as any };
+}
+export const toMsisdn = (phone: string) => "+256" + phone.replace(/\D/g, "").replace(/^256/, "").replace(/^0/, "");
+
+export async function rxRequestMomo(reference: string, phone: string, amount: number, description: string) {
+  const c = rxConfig()!;
+  return rx("/mobile-money/request-payment", { method: "POST", body: JSON.stringify({ account_no: c.account, reference, msisdn: toMsisdn(phone), currency: "UGX", amount, description }) });
+}
+export async function rxCardSession(reference: string, amount: number, description: string) {
+  const c = rxConfig()!;
+  return rx("/visa/request-session", { method: "POST", body: JSON.stringify({ account_no: c.account, reference, currency: "UGX", amount, description }) });
+}
+/** Ask Relworx what happened. Returns "paid" | "failed" | "pending" and the provider id. Never trust a webhook body on its own. */
+export async function rxStatus(order: any): Promise<{ state: "paid" | "failed" | "pending"; tx: string | null; message?: string }> {
+  const c = rxConfig();
+  if (!c) return { state: "pending", tx: null };
+  for (const ref of [order.provider_ref, order.tx_ref].filter(Boolean)) {
+    const { j } = await rx("/mobile-money/check-request-status?account_no=" + encodeURIComponent(c.account) + "&internal_reference=" + encodeURIComponent(ref));
+    const st = String(j?.request_status ?? j?.status ?? "").toLowerCase();
+    if (!j || j.success === false) continue; // lookup error, not a payment answer
+    if (st === "success" || st === "successful" || st === "completed") {
+      const amountOk = Number(j.amount) >= Number(order.total) && (!j.currency || j.currency === "UGX");
+      const refOk = !j.customer_reference || j.customer_reference === order.tx_ref;
+      if (amountOk && refOk) return { state: "paid", tx: String(j.provider_transaction_id || j.internal_reference || ref) };
+      return { state: "pending", tx: null, message: "amount or reference mismatch" };
+    }
+    if (st === "failed" || st === "cancelled" || st === "declined") return { state: "failed", tx: null, message: j.message };
+    if (st) return { state: "pending", tx: null };
+  }
+  return { state: "pending", tx: null };
+}
+/** Settle one order from Relworx's answer. Safe to call many times. */
+export async function settle(db: SupabaseClient, order: any) {
+  if (order.status !== "pending") return order.status;
+  const s = await rxStatus(order);
+  if (s.state === "paid") { await finalize(db, order.id, s.tx); return "paid"; }
+  if (s.state === "failed") { await db.from("orders").update({ status: "failed" }).eq("id", order.id).eq("status", "pending"); return "failed"; }
+  return "pending";
+}
+
+/* Relworx-Signature: "t=<ts>,v=<sig>", HMAC-SHA256 over url + t + sorted key/value pairs of status, customer_reference, internal_reference */
+export async function rxSignatureOk(header: string | null, url: string, fields: Record<string, unknown>) {
+  const secret = Deno.env.get("RELWORX_WEBHOOK_KEY");
+  if (!secret || !header) return false;
+  const parts = Object.fromEntries(header.split(",").map((p) => { const i = p.indexOf("="); return [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
+  if (!parts.t || !parts.v) return false;
+  const payload = url + parts.t + ["customer_reference", "internal_reference", "status"].filter((k) => fields[k] != null).map((k) => k + String(fields[k])).join("");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)));
+  const hex = [...mac].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const b64 = btoa(String.fromCharCode(...mac));
+  return parts.v === hex || parts.v === b64; // docs say hex, their sample looks base64: accept either
 }

@@ -41,7 +41,7 @@ export default function App() {
     if (route.page === 'producer' && route.arg) { setProducerFilter(route.arg); setTimeout(() => go('shelf'), 300); }
   }, [route, products.length]); // eslint-disable-line
 
-  // coming back from the Flutterwave payment page, or a password-reset email
+  // coming back from the Relworx card page, or a password-reset email
   useEffect(() => {
     const q = new URLSearchParams(location.search), order = q.get('order');
     const { data: sub } = supabase.auth.onAuthStateChange(e => { if (e === 'PASSWORD_RECOVERY') setRecovery(true); });

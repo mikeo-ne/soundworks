@@ -30,12 +30,12 @@ export function Admin() {
       <Kpi label="Payouts to send" value={d.payouts.filter(p => p.status === 'requested').length} /><Kpi label="Producers" value={d.producers.length} /></div>
     <Panel title="Store settings">
       <div className="grid sm:grid-cols-4 gap-3">
-        <label className="block"><span className={lbl}>Payments</span><select id="ad-mode" className={inputCls} value={s.payments_mode} onChange={e => setS({ ...s, payments_mode: e.target.value })}><option value="test">Test mode (no charges)</option><option value="live">Live (Flutterwave)</option></select></label>
+        <label className="block"><span className={lbl}>Payments</span><select id="ad-mode" className={inputCls} value={s.payments_mode} onChange={e => setS({ ...s, payments_mode: e.target.value })}><option value="test">Test mode (no charges)</option><option value="live">Live (Relworx)</option></select></label>
         <label className="block"><span className={lbl}>Store fee on sales (0–1)</span><input id="ad-fee" inputMode="decimal" className={inputCls} value={s.store_fee} onChange={e => setS({ ...s, store_fee: e.target.value })} /></label>
         <label className="block"><span className={lbl}>Producer share of studio jobs</span><input id="ad-share" inputMode="decimal" className={inputCls} value={s.engineer_share} onChange={e => setS({ ...s, engineer_share: e.target.value })} /></label>
         <label className="block"><span className={lbl}>Minimum payout (UGX)</span><input id="ad-min" inputMode="numeric" className={inputCls} value={s.min_payout} onChange={e => setS({ ...s, min_payout: e.target.value.replace(/\D/g, '') })} /></label>
       </div>
-      {s.payments_mode === 'live' && <p className="mt-2 text-[13px] text-yel">Live mode needs the Flutterwave secret key and webhook hash saved in Supabase, or checkout will refuse orders.</p>}
+      {s.payments_mode === 'live' && <p className="mt-2 text-[13px] text-yel">Live mode needs the Relworx API key, account number and webhook key saved in Supabase, or checkout will refuse orders.</p>}
       <button onClick={saveSettings} className="mt-4 h-11 px-4 rounded bg-yel text-ink font-extrabold">Save settings</button></Panel>
     <Panel title="Payout requests">{d.payouts.length ? <ul className="grid gap-2">{d.payouts.map(p => <li key={p.id} className="flex flex-wrap items-center gap-3 border-t border-ln pt-2 text-[14px]">
       <span className="flex-1 min-w-[200px]"><b>{p.producer?.name}</b> · {money(p.amount, cur)} to {p.network === 'mtn' ? 'MTN' : 'Airtel'} {p.to_number} · {dateGB(p.created_at)}</span>

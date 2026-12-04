@@ -217,7 +217,7 @@ function Studio() {
 }
 
 function PayBand({ test }) {
-  const cards = [['MTN MoMo', '#FFCC00', '#0E0E0E', 'Approve with your PIN on the prompt. No card needed.', 'Smartphone'], ['Airtel Money', '#E3261B', '#FFF6DF', 'Same flow on Airtel lines 070, 074 and 075.', 'Smartphone'], ['Card or bank', '#1F3FD1', '#FFF6DF', 'Visa, Mastercard or bank transfer on a secure payment page.', 'CreditCard']];
+  const cards = [['MTN MoMo', '#FFCC00', '#0E0E0E', 'A prompt pops up on your phone. Approve with your PIN.', 'Smartphone'], ['Airtel Money', '#E3261B', '#FFF6DF', 'Same flow on Airtel lines 070, 074 and 075.', 'Smartphone'], ['Visa / Mastercard', '#1F3FD1', '#FFF6DF', 'Pay on a secure card page with your bank’s one-time code.', 'CreditCard']];
   return (<section id="pay" className="relative z-10 bg-ink gut pt-4 pb-20">
     <div className="border-t-2 border-ln pt-14 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-8 items-start">
       <div><h2 className="sign text-[clamp(34px,4.6vw,58px)]">Pay in<br /><span className="text-yel">shillings.</span></h2>

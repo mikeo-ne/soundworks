@@ -4,7 +4,9 @@ import { AIRTEL, L, MTN, money, normPhone, priceOf, quote } from '../lib/catalog
 import { PRODUCT_SELECT, useStore } from '../lib/store';
 import { Cover, ErrLine, Ic, Spin, go, inputCls, lbl } from './ui';
 
-const METHODS = [['mtn', 'MTN MoMo', '#FFCC00', '#0E0E0E', 'Smartphone'], ['airtel', 'Airtel Money', '#E3261B', '#FFF6DF', 'Smartphone'], ['card', 'Visa / Mastercard', '#1F3FD1', '#FFF6DF', 'CreditCard'], ['bank', 'Bank transfer', '#FFF6DF', '#0E0E0E', 'Landmark']];
+const METHODS = [['mtn', 'MTN MoMo', '#FFCC00', '#0E0E0E', 'Smartphone'], ['airtel', 'Airtel Money', '#E3261B', '#FFF6DF', 'Smartphone'], ['card', 'Visa / Mastercard', '#1F3FD1', '#FFF6DF', 'CreditCard']];
+const LIMITS = { mtn: [500, 5000000], airtel: [500, 5000000], card: [2000, 5000000] };
+const WAIT_SECS = 180;
 
 // Turn saved cart rows into display lines with prices (the server re-prices everything at checkout).
 function useLines(cart, products) {
@@ -50,6 +52,7 @@ export function Bag({ open, onClose, openAuth, openDoc, returned, clearReturned,
   const [view, setView] = useState('cart'), [busy, setBusy] = useState(false), [err, setErr] = useState({}), [done, setDone] = useState(null);
   const [f, setF] = useState({ name: '', phone: '', email: '', method: 'mtn', agree: false });
   const [briefs, setBriefs] = useState({});
+  const [wait, setWait] = useState(null); // { orderId, phone, total, left, timedOut }
   const panel = useRef(null), closeBtn = useRef(null);
   const { discount, hint } = estimateDeal(lines);
   const subtotal = lines.reduce((t, l) => t + (l.gone ? 0 : l.price), 0), total = subtotal - discount;
@@ -79,16 +82,39 @@ export function Bag({ open, onClose, openAuth, openDoc, returned, clearReturned,
     const ph = normPhone(f.phone);
     if (f.method === 'mtn' && !MTN.includes(ph.slice(0, 3))) { setErr({ pay: 'Your number isn’t an MTN line (076, 077, 078, 079). Pick Airtel Money or change the number.' }); return; }
     if (f.method === 'airtel' && !AIRTEL.includes(ph.slice(0, 3))) { setErr({ pay: 'Your number isn’t an Airtel line (070, 074, 075). Pick MTN MoMo or change the number.' }); return; }
+    const [min, max] = LIMITS[f.method];
+    if (!test && total > 0 && total < min) { setErr({ pay: 'The smallest ' + (f.method === 'card' ? 'card' : 'mobile money') + ' payment is ' + money(min, 'UGX') + '.' }); return; }
+    if (!test && total > max) { setErr({ pay: 'This total is over the ' + money(max, 'UGX') + ' limit for one payment. Remove an item and check out in two orders.' }); return; }
     setBusy(true); setErr({});
     try {
       const r = await callFn('create-order', { buyer: { name: f.name.trim(), phone: ph, email: f.email.trim() }, method: f.method, briefs, return_url: location.origin + '/' });
       if (r.link) { location.href = r.link; return; }
-      const res = await loadResult(r.order_id); setDone({ ...res, test: r.test }); setView('done'); setBriefs({}); await loadCart();
+      if (r.prompt) { setWait({ orderId: r.order_id, phone: ph, total: r.total, left: WAIT_SECS, timedOut: false }); setView('wait'); return; }
+      await finish(r.order_id, r.test);
     } catch (x) { setErr({ pay: errText(x) }); } finally { setBusy(false); }
   };
+  const finish = async (orderId, isTest) => { const res = await loadResult(orderId); setDone({ ...res, test: isTest }); setView('done'); setWait(null); setBriefs({}); await loadCart(); };
+  const checkNow = async () => {
+    if (!wait) return;
+    try {
+      const r = await callFn('verify-payment', { order_id: wait.orderId });
+      if (r.status === 'paid') await finish(wait.orderId, false);
+      else if (r.status === 'failed') { setWait(null); setView('pay'); setErr({ pay: 'The payment was declined or cancelled on your phone. Nothing was charged. Try again when you’re ready.' }); }
+      else return 'pending';
+    } catch (x) { return 'pending'; }
+    return 'done';
+  };
+  // while the PIN prompt is on the buyer's phone, ask Relworx every 5 seconds for up to 3 minutes
+  useEffect(() => {
+    if (view !== 'wait' || !wait || wait.timedOut) return undefined;
+    let alive = true;
+    const tick = setInterval(() => setWait(w => w && ({ ...w, left: Math.max(0, w.left - 1), timedOut: w.left <= 1 })), 1000);
+    const poll = setInterval(() => { if (alive) checkNow(); }, 5000);
+    return () => { alive = false; clearInterval(tick); clearInterval(poll); };
+  }, [view, wait?.orderId, wait?.timedOut]); // eslint-disable-line
 
   const Row = ({ l, v, strong, neg }) => <div className={'flex justify-between gap-3 ' + (strong ? 'font-extrabold text-[17px]' : 'text-[14px]')}><span>{l}</span><span className={'font-mono num whitespace-nowrap ' + (neg ? 'text-grn' : '')}>{neg ? '−' : ''}{money(v, cur)}</span></div>;
-  const M = METHODS.find(m => m[0] === f.method), steps = [['cart', 'Bag'], ['details', svcs.length ? 'Details + brief' : 'Details'], ['pay', 'Pay']], si = { cart: 0, details: 1, pay: 2, done: 3 }[view];
+  const M = METHODS.find(m => m[0] === f.method), steps = [['cart', 'Bag'], ['details', svcs.length ? 'Details + brief' : 'Details'], ['pay', 'Pay']], si = { cart: 0, details: 1, pay: 2, wait: 2, done: 3 }[view];
   return (<div className={'fixed inset-0 z-50 ' + (open ? '' : 'pointer-events-none')} aria-hidden={!open}>
     <div onClick={onClose} className={'absolute inset-0 bg-black/70 transition-opacity ' + (open ? 'opacity-100' : 'opacity-0')} />
     <aside ref={panel} role="dialog" aria-modal="true" aria-label="Bag and checkout" className={'absolute right-0 top-0 h-full w-full max-w-[500px] bg-char border-l-2 border-yel flex flex-col transition-transform duration-300 ' + (open ? 'translate-x-0' : 'translate-x-full')}
@@ -135,14 +161,22 @@ export function Bag({ open, onClose, openAuth, openDoc, returned, clearReturned,
         {view === 'pay' && <div className="grid gap-4">
           {test && <p className="rounded bg-red text-crm p-3 text-[14px] font-bold">Test mode: this completes instantly and nobody is charged.</p>}
           <fieldset><legend className="font-extrabold mb-2">How do you want to pay?</legend>
-            <div className="grid grid-cols-2 gap-2">{METHODS.map(([v, l, bg, fg, ic]) => <label key={v} className={'rounded border-2 p-3 cursor-pointer flex items-center gap-2 ' + (f.method === v ? 'border-yel' : 'border-ln')}>
+            <div className="grid grid-cols-3 gap-2">{METHODS.map(([v, l, bg, fg, ic]) => <label key={v} className={'rounded border-2 p-3 cursor-pointer flex flex-col items-center text-center gap-2 ' + (f.method === v ? 'border-yel' : 'border-ln')}>
               <input type="radio" name="pm" id={'pm-' + v} checked={f.method === v} onChange={() => { set('method', v); setErr({}); }} className="sr-only" />
               <span className="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style={{ background: bg, color: fg }}><Ic n={ic} size={17} /></span><span className="font-bold text-[14px] leading-tight">{l}</span></label>)}</div></fieldset>
           <div className="rounded-md p-3 text-[14px]" style={{ background: M[2], color: M[3] }}>
-            {f.method === 'mtn' || f.method === 'airtel' ? <p>You’ll go to our secure payment page, which sends a prompt to <b>{normPhone(f.phone)}</b>. Enter your {M[1]} PIN to approve. No card needed.</p>
-              : f.method === 'card' ? <p>You’ll pay on a secure card page with your bank’s one-time code. Kampala Soundworks never sees your card number.</p>
-                : <p>You’ll get our account details and a reference on the secure payment page. Downloads unlock when the transfer lands.</p>}</div>
+            {f.method === 'mtn' || f.method === 'airtel' ? <p>We’ll send a payment prompt straight to <b>{normPhone(f.phone)}</b>. Keep your phone close and enter your {M[1]} PIN to approve. You stay on this page.</p>
+              : <p>You’ll pay on Relworx’s secure card page with your bank’s one-time code, then come straight back here. Kampala Soundworks never sees your card number.</p>}</div>
           {err.pay && <p className="text-[14px] text-red font-bold">{err.pay}</p>}
+        </div>}
+
+        {view === 'wait' && wait && <div className="grid gap-4 text-center py-4" aria-live="polite">
+          <span className="mx-auto w-20 h-20 rounded-full flex items-center justify-center" style={{ background: M[2], color: M[3] }}><Ic n="Smartphone" size={36} /></span>
+          <p className="sign text-[26px] text-yel leading-tight">{wait.timedOut ? 'Still waiting' : 'Check your phone'}</p>
+          {!wait.timedOut ? <><p className="text-[15px]">A {M[1]} prompt for <b className="font-mono num">{money(wait.total, 'UGX')}</b> is on its way to <b>{wait.phone}</b>. Enter your PIN to approve.</p>
+            <p className="flex items-center justify-center gap-2 text-[14px] text-mut2"><Spin size={16} />Waiting for approval · {Math.floor(wait.left / 60)}:{String(wait.left % 60).padStart(2, '0')}</p>
+            <p className="text-[13px] text-mut2">No prompt after a minute? Check your signal and that the line has enough balance, then cancel and try again.</p></>
+            : <p className="text-[15px]">We haven’t heard back from {M[1]} yet. If you approved it, tap <b>Check again</b>. If the prompt never came or you cancelled it, tap <b>Try again</b>.</p>}
         </div>}
 
         {view === 'done' && done && <Done done={done} openDoc={openDoc} nav={nav} onClose={onClose} />}
@@ -157,6 +191,9 @@ export function Bag({ open, onClose, openAuth, openDoc, returned, clearReturned,
           <button onClick={() => checkDetails() && setView('pay')} className="flex-1 h-12 rounded bg-yel text-ink font-extrabold">Continue to payment</button></div>}
         {view === 'pay' && <div className="mt-2 flex gap-2"><button onClick={() => setView('details')} className="h-12 px-4 rounded border-2 border-ln">Back</button>
           <button onClick={pay} disabled={busy} className="flex-1 h-12 rounded font-extrabold flex items-center justify-center gap-2" style={{ background: M[2], color: M[3] }}>{busy ? <><Spin />Working…</> : (test ? 'Complete test order' : 'Pay ' + money(total, 'UGX'))}</button></div>}
+        {view === 'wait' && <div className="mt-2 flex gap-2">
+          <button onClick={() => { setWait(null); setView('pay'); }} className="h-12 px-4 rounded border-2 border-ln">{wait?.timedOut ? 'Try again' : 'Cancel'}</button>
+          <button onClick={async () => { setBusy(true); const r = await checkNow(); setBusy(false); if (r === 'pending') setWait(w => w && ({ ...w, timedOut: false, left: 60 })); }} disabled={busy} className="flex-1 h-12 rounded bg-yel text-ink font-extrabold flex items-center justify-center gap-2">{busy ? <><Spin />Checking…</> : 'I’ve approved it: check now'}</button></div>}
         {view === 'done' && <button onClick={() => { setDone(null); clearReturned?.(); setView('cart'); onClose(); }} className="h-12 rounded bg-crm text-ink font-extrabold">Back to the crate</button>}
       </div>
     </aside>
