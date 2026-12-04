@@ -14,7 +14,7 @@ export function LicenceDoc({ it, tier: tier0, buyer, no, date, price, onClose })
   const rows = kit ? [['Licence type', 'Royalty-free, non-exclusive'], ['Use in your songs', 'Unlimited releases, streams and sales'], ['Files delivered', 'Every file in the kit'], ['You can’t', 'Resell or share the sounds on their own']]
     : [['Licence type', T.kind], ['Term', T.term], ['Audio streams', T.streams], ['Copies sold', T.sales], ['Music videos', T.video], ['Radio and TV', T.radio], ['Live performance', T.live], ['Files delivered', T.files]];
   return (<Modal onClose={onClose} label={'Licence for ' + it.title} wide paper>
-    {sample && avail.length > 1 && <div className="flex gap-1 p-2 pr-14 border-b-2 border-ink bg-yel overflow-x-auto">{avail.map(l => <button key={l.id} onClick={() => setTier(l.id)} aria-pressed={tier === l.id} className={'flex-1 h-10 px-2 rounded font-extrabold text-[13px] whitespace-nowrap ' + (tier === l.id ? 'bg-ink text-yel' : 'hover:bg-ink/10')}>{l.label}</button>)}</div>}
+    {sample && avail.length > 1 && <div className="flex gap-1 p-2 pr-14 border-b-2 border-ink bg-yel overflow-x-auto">{avail.map(l => <button key={l.id} onClick={() => setTier(l.id)} aria-pressed={tier === l.id} className={'flex-[1_0_auto] h-10 px-3 rounded font-extrabold text-[13px] whitespace-nowrap ' + (tier === l.id ? 'bg-ink text-yel' : 'hover:bg-ink/10')}>{l.label}</button>)}</div>}
     <article className="p-5 sm:p-8 grid gap-5 text-[15px] leading-relaxed">
       <header className="flex flex-wrap items-start gap-4 border-b-4 border-ink pb-4 pr-10">
         <div className="mr-auto"><p className="sign text-[13px] bg-ink text-yel inline-block px-2 py-0.5">KAMPALA SOUNDWORKS</p>

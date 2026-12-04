@@ -7,7 +7,7 @@ import { ProductForm } from './ProductForm';
 import { Cover, ErrLine, Ic, Kpi, Panel, Spin, inputCls, lbl } from './ui';
 
 const TABS = [['overview', 'Overview', 'LayoutDashboard'], ['listings', 'My listings', 'Disc3'], ['upload', 'Upload', 'Upload'], ['sales', 'Sales', 'Receipt'], ['offers', 'Offers', 'HandCoins'],
-  ['jobs', 'Studio jobs', 'Headphones'], ['deals', 'Deals + licences', 'Tag'], ['payouts', 'Payouts', 'Wallet'], ['profile', 'Profile', 'User']];
+  ['jobs', 'Studio jobs', 'Headphones'], ['deals', 'Deals', 'Tag'], ['payouts', 'Payouts', 'Wallet'], ['profile', 'Profile', 'User']];
 
 export function Dashboard({ openDoc, openPanel, showStore }) {
   const { uid, profile, account, refreshMe, notify, cur, settings, loadProducts } = useStore();
@@ -60,9 +60,9 @@ export function Dashboard({ openDoc, openPanel, showStore }) {
       <button onClick={() => { setEdit(null); setTab('upload'); }} className="h-11 px-4 rounded bg-yel text-ink font-extrabold flex items-center gap-2"><Ic n="Upload" size={17} />Upload</button>
     </div>
     <div className="mt-6 grid gap-6 lg:grid-cols-[210px_minmax(0,1fr)] items-start">
-      <nav className="flex lg:flex-col gap-1 overflow-x-auto -mx-1 px-1 lg:sticky lg:top-20" aria-label="Dashboard">
-        {TABS.map(([id, l, ic]) => <button key={id} onClick={() => { setTab(id); setEdit(null); }} aria-current={tab === id} className={'h-11 px-3 rounded flex items-center gap-2 font-bold whitespace-nowrap ' + (tab === id ? 'bg-yel text-ink' : 'hover:bg-char text-crm')}>
-          <Ic n={ic} size={17} />{l}{id === 'offers' && pend.length > 0 && <span className="ml-auto text-[12px] bg-red text-crm rounded-full px-1.5">{pend.length}</span>}{id === 'jobs' && openJobs.length > 0 && <span className="ml-auto text-[12px] bg-red text-crm rounded-full px-1.5">{openJobs.length}</span>}</button>)}
+      <nav className="grid grid-cols-3 sm:grid-cols-5 lg:flex lg:flex-col gap-1.5 lg:sticky lg:top-20" aria-label="Dashboard">
+        {TABS.map(([id, l, ic]) => <button key={id} onClick={() => { setTab(id); setEdit(null); }} aria-current={tab === id} className={'min-h-[44px] px-2 lg:px-3 rounded flex items-center justify-center lg:justify-start gap-1.5 font-bold text-[13px] lg:text-[15px] leading-tight text-center lg:text-left border-2 lg:border-0 ' + (tab === id ? 'bg-yel text-ink border-yel' : 'hover:bg-char text-crm border-ln')}>
+          <span className="hidden sm:inline-flex"><Ic n={ic} size={16} /></span>{l}{id === 'offers' && pend.length > 0 && <span className="ml-auto text-[12px] bg-red text-crm rounded-full px-1.5">{pend.length}</span>}{id === 'jobs' && openJobs.length > 0 && <span className="ml-auto text-[12px] bg-red text-crm rounded-full px-1.5">{openJobs.length}</span>}</button>)}
       </nav>
       <div className="grid gap-5 min-w-0">
         {tab === 'overview' && <>

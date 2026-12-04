@@ -65,7 +65,7 @@ export function ProductForm({ existing, onDone, onCancel }) {
       const big = files[g].find(x => x.size > MAX_DELIVER); if (big && !useLink[g]) er['f_' + g] = big.name + ' is over 50 MB. Use a Google Drive or Dropbox link instead.';
     }
     if (type === 'beat') {
-      if (!has('mp3')) er.f_mp3 = 'Every beat needs the untagged MP3 (upload or link).';
+      if (!has('mp3')) er.f_mp3 = 'Add the untagged MP3 buyers get. If your preview has no voice tag, tap “Use my preview file”.';
       const on = ORDER.filter(t => t === 'basic' || (f.on[t] && !locked(t)));
       if (+f.prices.basic < 20000) er.prices = 'MP3 Lease from UGX 20,000.';
       for (let i = 1; i < on.length && !er.prices; i++) if (+f.prices[on[i]] <= +f.prices[on[i - 1]]) er.prices = LICENSES.find(l => l.id === on[i]).label + ' should cost more than the ' + LICENSES.find(l => l.id === on[i - 1]).label + '.';
@@ -75,7 +75,9 @@ export function ProductForm({ existing, onDone, onCancel }) {
     }
     if (f.co.trim() && !(+f.coPct > 0 && +f.coPct < 100)) er.co = 'Co-producer share as a percentage, 1–99.';
     if (!f.rights) er.rights = 'Confirm you own this and any samples are cleared.';
-    setErr(er); return !Object.keys(er).length;
+    setErr(er);
+    if (Object.keys(er).length) setTimeout(() => document.querySelector('[data-err]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+    return !Object.keys(er).length;
   };
 
   const submit = async e => {
@@ -156,6 +158,8 @@ export function ProductForm({ existing, onDone, onCancel }) {
               <div className="flex text-[13px] font-bold border-2 border-ln rounded overflow-hidden">{[['file', 'Upload'], ['link', 'Link']].map(([v, l]) =>
                 <button type="button" key={v} aria-pressed={(v === 'link') === useLink[g]} onClick={() => setUseLink(p => ({ ...p, [g]: v === 'link' }))} className={'px-3 h-8 ' + ((v === 'link') === useLink[g] ? 'bg-crm text-ink' : 'text-mut2')}>{l}</button>)}</div></div>
             <p className="text-[13px] text-mut2 mt-1">{HINT[g]}</p>
+            {type === 'beat' && preview && !useLink[g] && !files[g].length && !existingFiles(g).length && ((g === 'mp3' && /mpeg|mp3/i.test(preview.type + preview.name)) || (g === 'wav' && /wav/i.test(preview.type + preview.name))) &&
+              <button type="button" onClick={() => setFiles(p => ({ ...p, [g]: [preview] }))} className="mt-2 h-10 px-3 rounded bg-yel text-ink font-extrabold text-[14px] inline-flex items-center gap-2"><Ic n="Check" size={16} />Use my preview file ({preview.name})</button>}
             {useLink[g] ? <input id={'pf-link-' + g} className={inputCls + ' mt-2'} placeholder="https://drive.google.com/…" value={links[g]} onChange={e => setLinks(p => ({ ...p, [g]: e.target.value }))} />
               : <div className="mt-2 grid gap-1.5">
                 {files[g].map(x => <div key={x.name} className="flex items-center gap-2 text-[13px] bg-ink rounded px-2 py-1.5"><Ic n="FileAudio" size={15} /><span className="flex-1 truncate font-mono">{x.name}</span><span className="font-mono text-mut2">{fmtSize(x.size)}</span>
@@ -200,6 +204,7 @@ export function ProductForm({ existing, onDone, onCancel }) {
         <div className="rounded bg-ink p-3 grid gap-1.5">{checks.map(([l, ok]) => <p key={l} className={'flex items-center gap-2 text-[14px] ' + (ok ? 'text-grn' : 'text-mut2')}><Ic n={ok ? 'CheckCircle2' : 'Circle'} size={16} />{l}</p>)}</div>
         <label className="flex gap-2 items-start text-[14px]"><input type="checkbox" id="pf-rights" checked={f.rights} onChange={e => set('rights', e.target.checked)} className="w-5 h-5 mt-0.5 accent-[#FFD21F]" />
           <span>I made this, I own it, and any samples in it are cleared.<ErrLine>{err.rights}</ErrLine></span></label>
+        {Object.keys(err).filter(k => k !== 'form').length > 0 && <div className="rounded border-2 border-red p-3 text-[14px]"><p className="font-bold text-red">Fix these before publishing:</p><ul className="list-disc pl-5 mt-1">{Object.entries(err).filter(([k]) => k !== 'form').map(([k, v]) => <li key={k}>{v}</li>)}</ul></div>}
         {err.form && <p className="text-[14px] text-red font-bold">{err.form}</p>}
         <div className="flex gap-2">{onCancel && <button type="button" onClick={onCancel} className="h-12 px-4 rounded border-2 border-ln">Cancel</button>}
           <button type="submit" disabled={busy} className="flex-1 h-12 rounded bg-yel text-ink font-extrabold flex items-center justify-center gap-2">{busy ? <><Spin />{progress || 'Working…'}</> : edit ? 'Save changes' : 'Publish to the store'}</button></div>

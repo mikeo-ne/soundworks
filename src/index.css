@@ -8,6 +8,8 @@
    TYPE   Bungee (sign lettering) + Archivo, DM Mono for BPM/key readouts */
 :root { color-scheme: dark; }
 * { box-sizing: border-box; min-width: 0; }
+/* buttons and links keep their text width so labels never squash into each other on phones */
+button, a, label { min-width: auto; }
 html, body { background: #0E0E0E; color: #FFF6DF; margin: 0; }
 body { font-family: Archivo, system-ui, sans-serif; overflow-x: clip; -webkit-font-smoothing: antialiased; }
 .gut { padding-left: max(5vw, 16px, env(safe-area-inset-left, 0px)); padding-right: max(5vw, 16px, env(safe-area-inset-right, 0px)); }

@@ -22,7 +22,7 @@ export const Spin = ({ size = 18 }) => <span className="spin inline-flex"><Ic n=
 
 export const inputCls = 'w-full h-11 px-3 rounded-md bg-ink border-2 border-ln text-crm placeholder:text-[#6e685e] focus:border-yel outline-none disabled:opacity-50';
 export const lbl = 'block text-sm font-bold mb-1';
-export const ErrLine = ({ children }) => children ? <span className="block text-[13px] text-red mt-1 font-semibold">{children}</span> : null;
+export const ErrLine = ({ children }) => children ? <span data-err="1" className="block text-[13px] text-red mt-1 font-semibold">{children}</span> : null;
 
 export function Cover({ it, className = '' }) {
   return <img src={coverUrl(it)} alt="" loading="lazy" className={'block w-full aspect-square object-cover bg-char ' + className} draggable="false"

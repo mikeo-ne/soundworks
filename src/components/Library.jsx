@@ -77,7 +77,7 @@ export function Library({ openDoc, openBag, openPanel }) {
   const T = [['licences', 'Licences + downloads', d.items.length], ['jobs', 'Studio jobs', d.jobs.length], ['orders', 'Orders', d.orders.length], ['offers', 'Offers', d.offers.length]];
   return (<section className="gut py-8 min-h-[80svh]">
     <p className="font-mono text-[13px] text-mut2">MY LIBRARY</p><h1 className="sign text-yel text-[clamp(30px,4.4vw,52px)] break-words">{profile?.name || 'You'}</h1>
-    <div className="mt-5 flex gap-1 overflow-x-auto border-b-2 border-ln">{T.map(([id, l, n]) => <button key={id} onClick={() => setTab(id)} aria-current={tab === id} className={'h-11 px-4 font-extrabold border-b-4 -mb-[2px] whitespace-nowrap ' + (tab === id ? 'border-yel text-yel' : 'border-transparent text-mut2')}>{l} <span className="font-mono text-[12px]">{n}</span></button>)}</div>
+    <div className="mt-5 flex gap-1 overflow-x-auto border-b-2 border-ln">{T.map(([id, l, n]) => <button key={id} onClick={() => setTab(id)} aria-current={tab === id} className={'h-11 px-4 shrink-0 font-extrabold border-b-4 -mb-[2px] whitespace-nowrap ' + (tab === id ? 'border-yel text-yel' : 'border-transparent text-mut2')}>{l} <span className="font-mono text-[12px]">{n}</span></button>)}</div>
     <div className="mt-5 max-w-[900px]">
       {tab === 'licences' && (d.items.length ? <ul className="grid gap-3">{d.items.map(i => <LicenceRow key={i.id} item={i} p={d.P[i.product_id]} links={d.links} openDoc={openDoc} upgrade={upgrade} />)}</ul>
         : <p className="text-mut2">Nothing yet. Beats and kits you buy show up here with their licence and download buttons.</p>)}
