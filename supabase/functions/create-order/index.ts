@@ -27,6 +27,11 @@ Deno.serve(async (req) => {
     const db = admin();
     const { data: settings } = await db.from("settings").select("*").eq("id", 1).single();
     const test = settings?.payments_mode !== "live";
+    if (test) {
+      // Test checkout hands out files for free, so only store admins can use it.
+      const { data: adm } = await db.from("admins").select("user_id").eq("user_id", user.id).maybeSingle();
+      if (!adm) return json({ error: "Checkout opens soon: payments aren't switched on yet." }, 503);
+    }
     const built = await buildOrder(db, user.id, { name, phone, email }, body?.briefs ?? {});
 
     if (!test && built.total > 0) {
