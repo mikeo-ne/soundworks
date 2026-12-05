@@ -82,9 +82,9 @@ export async function tagBeat(source, { list, every }, name = 'preview', onProgr
   return encodeMp3(mixed, name, p => onProgress(0.35 + p * 0.65));
 }
 
-export async function encodeMp3(buf, name, onProgress = () => {}) {
+export async function encodeMp3(buf, name, onProgress = () => {}, kbps = 128, suffix = '-tagged') {
   const L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
-  const enc = new Mp3Encoder(2, buf.sampleRate, 128), block = 1152 * 32, out = [];
+  const enc = new Mp3Encoder(2, buf.sampleRate, kbps), block = 1152 * 32, out = [];
   const li = new Int16Array(block), ri = new Int16Array(block);
   const q = v => { v = v > 1 ? 1 : v < -1 ? -1 : v; return v < 0 ? v * 0x8000 : v * 0x7fff; };
   for (let i = 0, n = 0; i < L.length; i += block, n++) {
@@ -95,7 +95,13 @@ export async function encodeMp3(buf, name, onProgress = () => {}) {
   }
   const end = enc.flush(); if (end.length) out.push(end);
   onProgress(1);
-  return new File(out, name.replace(/\.[^.]+$/, '') + '-tagged.mp3', { type: 'audio/mpeg' });
+  return new File(out, name.replace(/\.[^.]+$/, '') + suffix + '.mp3', { type: 'audio/mpeg' });
+}
+
+/** Any audio file to a clean MP3 (no tags). Used for the buyers' MP3 and for kit/pack demos. */
+export async function toMp3(file, kbps, onProgress = () => {}) {
+  const buf = await decodeAudio(file); onProgress(0.2);
+  return encodeMp3(buf, file.name, p => onProgress(0.2 + p * 0.8), kbps, '');
 }
 
 /** Where to take the untagged audio from when re-tagging an existing beat. */

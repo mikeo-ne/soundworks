@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase, errText, publicUrl } from '../lib/supabase';
 import { GENRES, KEYS_ALL, KIT_KINDS, PACK_KINDS, LICENSES, MOODS, ORDER, fmtSize, GROUP_LABEL, isPack } from '../lib/catalog';
-import { loadTags, tagBeat, tagSummary, untaggedSource } from '../lib/tagger';
+import { loadTags, tagBeat, tagSummary, toMp3, untaggedSource } from '../lib/tagger';
 import { useStore } from '../lib/store';
 import { clearCoverCache } from '../lib/covers';
 import { DropHint, DropZone, ErrLine, Ic, PickButton, Spin, inputCls, lbl } from './ui';
 
-const MAX_DELIVER = 50 * 1048576, MAX_PREVIEW = 25 * 1048576, MAX_COVER = 5 * 1048576;
+const MAX_DELIVER = 50 * 1048576, MAX_PREVIEW = 25 * 1048576, MAX_SOURCE = 400 * 1048576, MAX_COVER = 5 * 1048576;
 const clean = n => n.normalize('NFKD').replace(/[^\w.\-]+/g, '_').replace(/_+/g, '_').slice(-80) || 'file';
 const GROUPS_FOR = type => type === 'kit' ? ['kit'] : ['mp3', 'wav', 'stems'];
 const NEEDS = { basic: 'mp3', wav: 'wav', stems: 'stems', unl: 'stems', excl: 'stems' };
@@ -52,7 +52,16 @@ export function ProductForm({ existing, onDone, onCancel }) {
 
   const existingFiles = g => existing?.files?.[g] || [];
   const has = g => (useLink[g] ? /^https:\/\/\S+$/.test(links[g].trim()) : (files[g].length > 0 || existingFiles(g).length > 0));
-  const locked = t => !has(NEEDS[t]);
+  const locked = t => !hasEff(NEEDS[t]);
+  // Beats: the preview is always built by the site. Source = the audio dropped on the preview, else the WAV, else the MP3.
+  const isMp3 = x => /mpeg|mp3/i.test((x?.type || '') + (x?.name || ''));
+  const isWav = x => /wav|wave/i.test((x?.type || '') + (x?.name || ''));
+  const beatSource = type === 'beat' ? (preview || (!useLink.wav && files.wav[0]) || (!useLink.mp3 && files.mp3[0]) || null) : null;
+  // Buyers' MP3: made automatically from the WAV (or the preview audio) when the producer didn't add one.
+  const mp3From = type === 'beat' && !has('mp3') && !useLink.mp3 ? ((!useLink.wav && files.wav[0]) || preview || null) : null;
+  // A WAV dropped on the preview also becomes the WAV Lease file, if it fits.
+  const wavFromPreview = type === 'beat' && preview && isWav(preview) && preview.size <= MAX_DELIVER && !useLink.wav && !files.wav.length && !existingFiles('wav').length;
+  const hasEff = g => has(g) || (g === 'mp3' && !!mp3From) || (g === 'wav' && wavFromPreview);
 
   const pickPreview = async file => {
     if (!file) return; setPreview(file); setPrevDur(null);
@@ -67,9 +76,9 @@ export function ProductForm({ existing, onDone, onCancel }) {
     const er = {};
     if (!f.title.trim()) er.title = 'Give it a title.';
     if (type === 'beat' && !(+f.bpm >= 50 && +f.bpm <= 220)) er.bpm = 'BPM between 50 and 220.';
-    if (!edit && !preview) er.preview = 'Add a preview so people can listen.';
+    if (!edit && !preview && !beatSource) er.preview = type === 'beat' ? 'Drop your beat here (WAV or MP3). We make the tagged preview from it.' : 'Add a preview so people can listen.';
     if (preview && prevDur === -1) er.preview = 'That file could not be read as audio.';
-    if (preview && preview.size > MAX_PREVIEW) er.preview = 'Keep the preview under 25 MB. A 60–90 second MP3 works best.';
+    if (preview && preview.size > MAX_SOURCE) er.preview = 'That file is over 400 MB. Export the beat as a WAV or MP3 and try again.';
     if (cover && cover.size > MAX_COVER) er.cover = 'Cover art must be under 5 MB.';
     if (cover && !/^image\/(jpeg|png|webp)$/.test(cover.type)) er.cover = 'Use a JPG, PNG or WebP image.';
     for (const g of GROUPS_FOR(type)) {
@@ -77,7 +86,7 @@ export function ProductForm({ existing, onDone, onCancel }) {
       const big = files[g].find(x => x.size > MAX_DELIVER); if (big && !useLink[g]) er['f_' + g] = big.name + ' is over 50 MB. Use a Google Drive or Dropbox link instead.';
     }
     if (type === 'beat') {
-      if (!has('mp3')) er.f_mp3 = 'Add the untagged MP3 buyers get. If your preview has no voice tag, tap “Use my preview file”.';
+      if (!hasEff('mp3')) er.f_mp3 = 'Add the untagged MP3 buyers get, or a WAV and we make the MP3 from it.';
       const on = ORDER.filter(t => t === 'basic' || (f.on[t] && !locked(t)));
       if (+f.prices.basic < 20000) er.prices = 'MP3 Lease from UGX 20,000.';
       for (let i = 1; i < on.length && !er.prices; i++) if (+f.prices[on[i]] <= +f.prices[on[i - 1]]) er.prices = LICENSES.find(l => l.id === on[i]).label + ' should cost more than the ' + LICENSES.find(l => l.id === on[i - 1]).label + '.';
@@ -108,23 +117,29 @@ export function ProductForm({ existing, onDone, onCancel }) {
         split: f.co.trim() ? { name: f.co.trim().slice(0, 60), pct: +f.coPct } : null,
         prices: type === 'kit' ? { kit: Math.round(+f.prices.kit) } : Object.fromEntries(ORDER.map(t => [t, t === 'basic' || (f.on[t] && !locked(t)) ? Math.round(+f.prices[t]) : 0])),
       };
-      let pv = preview;
-      if (type === 'beat' && addTag && (preview || canRetag)) {
+      let pv = type === 'beat' ? null : preview;
+      // Kits and packs: big or non-MP3 demos are turned into a light MP3 for streaming.
+      if (pv && (!isMp3(pv) || pv.size > MAX_PREVIEW)) pv = await toMp3(pv, 128, p => setProgress('Making the preview MP3… ' + Math.round(p * 100) + '%'));
+      const extra = {};
+      if (mp3From) extra.mp3 = [await toMp3(mp3From, 320, p => setProgress('Making the MP3 buyers get… ' + Math.round(p * 100) + '%'))];
+      if (wavFromPreview) extra.wav = [preview];
+      if (type === 'beat' && (beatSource || (addTag && canRetag))) {
         setProgress('Preparing your voice tags…');
         const tags = await loadTags({ settings, profile });
-        const source = preview || await untaggedSource(existing);
-        if (!source) throw new Error('No untagged audio to tag. Upload a new preview.');
-        pv = await tagBeat(source, tags, preview?.name || existing.title, p => setProgress('Adding voice tags… ' + Math.round(p * 100) + '%'));
+        const source = beatSource || await untaggedSource(existing);
+        if (!source) throw new Error('No untagged audio to tag. Drop your beat on the preview box.');
+        pv = await tagBeat(source, tags, (beatSource?.name) || existing.title, p => setProgress('Making the tagged preview… ' + Math.round(p * 100) + '%'));
         row.preview_tagged = true;
-      } else if (preview) row.preview_tagged = false;
+      }
       if (pv) { const ext = (pv.name.split('.').pop() || 'mp3').toLowerCase(); const path = `${uid}/${pid}/preview-${Date.now()}.${ext}`; await put('previews', path, pv); row.preview_path = path; }
       if (cover) { const ext = cover.type.split('/')[1].replace('jpeg', 'jpg'); const path = `${uid}/${pid}/cover-${Date.now()}.${ext}`; await put('covers', path, cover); row.cover_path = path; }
       const fileMeta = { ...(existing?.files || {}) };
       for (const g of GROUPS_FOR(type)) {
         if (useLink[g]) { fileMeta[g] = []; continue; }
-        if (!files[g].length) continue;
+        const list = files[g].length ? files[g] : (extra[g] || []);
+        if (!list.length) continue;
         fileMeta[g] = [];
-        for (const file of files[g]) { const path = `${uid}/${pid}/${g}/${clean(file.name)}`; await put('deliverables', path, file); fileMeta[g].push({ path, name: file.name, size: file.size }); }
+        for (const file of list) { const path = `${uid}/${pid}/${g}/${clean(file.name)}`; await put('deliverables', path, file); fileMeta[g].push({ path, name: file.name, size: file.size }); }
       }
       row.files = fileMeta;
       setProgress('Saving the listing…');
@@ -144,9 +159,9 @@ export function ProductForm({ existing, onDone, onCancel }) {
   };
 
   const checks = type === 'beat'
-    ? [['Preview to listen to', edit || (!!preview && prevDur !== -1)], ['Untagged MP3', has('mp3')], ['WAV for WAV Lease', has('wav')], ['Stems for Trackout and up', has('stems')], ['Rights confirmed', f.rights]]
+    ? [['Preview to listen to', edit || (!!beatSource && prevDur !== -1)], ['Untagged MP3', hasEff('mp3')], ['WAV for WAV Lease', hasEff('wav')], ['Stems for Trackout and up', has('stems')], ['Rights confirmed', f.rights]]
     : [['Preview to listen to', edit || (!!preview && prevDur !== -1)], [kind === 'pack' ? 'Pack files' : 'Kit files', has('kit')], ['Rights confirmed', f.rights]];
-  if (type === 'beat') checks.splice(1, 0, ['Voice tags on the preview', addTag || (edit && existing.preview_tagged && !preview)]);
+  if (type === 'beat') checks.splice(1, 0, ['Voice tags on the preview', !!beatSource || addTag || (edit && existing.preview_tagged)]);
 
   return (<form onSubmit={submit} noValidate className="grid gap-6">
     {!edit && <div className="grid grid-cols-3 gap-2 max-w-[720px]">{[['beat', 'Beat', 'Leases and exclusives, with MP3, WAV and stems', 'Disc3'], ['kit', 'Kit', 'Drum kits, one-shots, loop kits, MIDI, presets', 'Package'], ['pack', 'Sound pack', 'Sample, vocal, FX and instrument packs', 'Music']].map(([v, l, d, ic]) =>
@@ -160,7 +175,8 @@ export function ProductForm({ existing, onDone, onCancel }) {
             {preview ? <div className="flex items-center gap-3"><span className="text-grn"><Ic n="FileAudio" size={26} /></span><div className="flex-1 min-w-0"><p className="font-bold truncate">{preview.name}</p>
               <p className="text-[13px] text-mut2 font-mono">{fmtSize(preview.size)}{prevDur > 0 ? ' · ' + Math.round(prevDur) + 's' : prevDur === -1 ? ' · unreadable' : ' · reading…'}</p></div>
               <button type="button" onClick={() => { setPreview(null); setPrevDur(null); }} className="text-[13px] underline text-mut2">Change</button></div>
-              : <><p className="font-bold">Preview {edit ? '(keep current or replace)' : ''}</p><p className="text-[13px] text-mut2 mt-1">MP3 or WAV anyone can play. {type === 'beat' ? 'Upload it clean: we add the voice tags for you.' : 'A short demo of what’s inside.'} Max 25 MB.</p>
+              : <><p className="font-bold">{type === 'beat' ? 'Your beat' : 'Preview'} {edit ? '(keep current or replace)' : ''}</p><p className="text-[13px] text-mut2 mt-1">{type === 'beat' ? 'Drop the clean WAV or MP3, any size. We make the light MP3 preview with voice tags for you.' : 'A short demo of what’s inside. Any audio file: big WAVs are turned into an MP3 for you.'}</p>
+                {type === 'beat' && beatSource && <p className="text-[13px] text-grn mt-1 flex gap-1.5 items-center"><Ic n="Check" size={14} />Preview will be made from {beatSource.name}.</p>}
                 <div className="mt-3 flex flex-wrap items-center gap-3"><PickButton htmlFor="pf-prev" strong>Choose audio</PickButton><DropHint what="your audio" /></div></>}
             <ErrLine>{note('preview')}</ErrLine>
             {type === 'beat' && <div className="mt-3 rounded bg-ink p-3 text-[14px]">
@@ -188,8 +204,10 @@ export function ProductForm({ existing, onDone, onCancel }) {
               <div className="flex text-[13px] font-bold border-2 border-ln rounded overflow-hidden">{[['file', 'Upload'], ['link', 'Link']].map(([v, l]) =>
                 <button type="button" key={v} aria-pressed={(v === 'link') === useLink[g]} onClick={() => setUseLink(p => ({ ...p, [g]: v === 'link' }))} className={'px-3 h-8 ' + ((v === 'link') === useLink[g] ? 'bg-crm text-ink' : 'text-mut2')}>{l}</button>)}</div></div>
             <p className="text-[13px] text-mut2 mt-1">{HINT[g]}</p>
-            {type === 'beat' && preview && !useLink[g] && !files[g].length && !existingFiles(g).length && ((g === 'mp3' && /mpeg|mp3/i.test(preview.type + preview.name)) || (g === 'wav' && /wav/i.test(preview.type + preview.name))) &&
-              <button type="button" onClick={() => setFiles(p => ({ ...p, [g]: [preview] }))} className="mt-2 h-10 px-3 rounded bg-yel text-ink font-extrabold text-[14px] inline-flex items-center gap-2"><Ic n="Check" size={16} />Use my preview file ({preview.name})</button>}
+            {g === 'mp3' && mp3From && !files.mp3.length && <p className="mt-2 text-[13px] text-grn flex gap-1.5 items-center"><Ic n="Check" size={14} />We’ll make a 320 kbps MP3 from {mp3From.name} when you publish.</p>}
+            {g === 'wav' && wavFromPreview && <p className="mt-2 text-[13px] text-grn flex gap-1.5 items-center"><Ic n="Check" size={14} />Using {preview.name} from the beat box.</p>}
+            {g === 'wav' && type === 'beat' && preview && isWav(preview) && preview.size > MAX_DELIVER && !useLink.wav && !files.wav.length && !existingFiles('wav').length &&
+              <p className="mt-2 text-[13px] text-mut2">{preview.name} is over 50 MB, so it can’t be stored here. To sell the WAV Lease, paste a Google Drive or Dropbox link to it.</p>}
             {useLink[g] ? <input id={'pf-link-' + g} className={inputCls + ' mt-2'} placeholder="https://drive.google.com/…" value={links[g]} onChange={e => setLinks(p => ({ ...p, [g]: e.target.value }))} />
               : <div className="mt-2 grid gap-1.5">
                 {files[g].map(x => <div key={x.name} className="flex items-center gap-2 text-[13px] bg-ink rounded px-2 py-1.5"><Ic n="FileAudio" size={15} /><span className="flex-1 truncate font-mono">{x.name}</span><span className="font-mono text-mut2">{fmtSize(x.size)}</span>
