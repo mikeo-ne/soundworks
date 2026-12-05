@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { L, LICENSES, TERMS, money, nextTier, priceOf, tiersFor } from '../lib/catalog';
+import { L, LICENSES, TERMS, isPack, money, nextTier, priceOf, tiersFor } from '../lib/catalog';
 import { useStore } from '../lib/store';
 import { Cover, Ic, Modal } from './ui';
 
@@ -26,7 +26,7 @@ export function LicenceDoc({ it, tier: tier0, buyer, no, date, price, onClose })
       <section className="grid sm:grid-cols-2 gap-4">
         <div><p className="text-[12px] font-bold text-mut">LICENSOR (PRODUCER)</p><p className="font-extrabold text-[17px]">{producer}</p>{it.split && <p className="text-[13px] text-mut">with {it.split.name} ({it.split.pct}% producer share)</p>}</div>
         <div><p className="text-[12px] font-bold text-mut">LICENSEE (ARTIST)</p><p className="font-extrabold text-[17px]">{buyer || <span className="text-mut">Your name</span>}</p></div>
-        <div><p className="text-[12px] font-bold text-mut">{kit ? 'KIT' : 'BEAT'}</p><p className="font-extrabold text-[17px]">“{it.title}”</p><p className="font-mono text-[13px] text-mut">{[it.genre, it.bpm && it.bpm + ' BPM', it.musical_key].filter(Boolean).join(' · ')}</p></div>
+        <div><p className="text-[12px] font-bold text-mut">{kit ? (isPack(it) ? 'SOUND PACK' : 'KIT') : 'BEAT'}</p><p className="font-extrabold text-[17px]">“{it.title}”</p><p className="font-mono text-[13px] text-mut">{[it.genre, it.bpm && it.bpm + ' BPM', it.musical_key].filter(Boolean).join(' · ')}</p></div>
         <div><p className="text-[12px] font-bold text-mut">FEE</p><p className="font-extrabold text-[17px] num">{money(price ?? priceOf(it, tier), cur)}</p></div>
       </section>
       <section><h4 className="font-extrabold text-[17px] mb-2">1 · What you can do</h4>

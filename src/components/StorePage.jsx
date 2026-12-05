@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Engine, useAudioVer, usePlaying } from '../lib/audio';
-import { GENRES, L, LICENSES, MOODS, ORDER, SERVICES, SPEEDS, EXTRA_REV, TERMS, fromPrice, kUGX, money, pal, priceOf, quote, tiersFor } from '../lib/catalog';
+import { GENRES, L, LICENSES, MOODS, ORDER, SERVICES, SPEEDS, EXTRA_REV, TERMS, fromPrice, kUGX, money, pal, priceOf, quote, shelfKind, tiersFor } from '../lib/catalog';
 import { useStore } from '../lib/store';
 import { CrateLite } from './CrateLite';
 const Crate3D = lazy(() => import('./Crate3D'));
@@ -82,7 +82,7 @@ function Shelf({ items, selId, onSelect, openPanel, sellBeats, producerFilter, s
   const [g, setG] = useState('All'), [type, setType] = useState('All'), [mood, setMood] = useState('Any'), [q, setQ] = useState(''), [tapped, setTapped] = useState(null), [sort, setSort] = useState('new');
   const fit = b => !tapped || (b && [b, b * 2, b / 2].some(x => Math.abs(x - tapped) <= 6));
   const prodName = producerFilter && products.find(p => p.producer_id === producerFilter)?.producer?.name;
-  let list = products.filter(it => (g === 'All' || it.genre === g) && (type === 'All' || it.type === type) && (mood === 'Any' || it.mood === mood) && fit(it.bpm)
+  let list = products.filter(it => (g === 'All' || it.genre === g) && (type === 'All' || shelfKind(it) === type) && (mood === 'Any' || it.mood === mood) && fit(it.bpm)
     && (!producerFilter || it.producer_id === producerFilter)
     && (!q || [it.title, it.producer?.name, it.genre, it.kit_kind, ...(it.tags || [])].join(' ').toLowerCase().includes(q.toLowerCase())));
   if (sort === 'price') list = [...list].sort((a, b) => fromPrice(a) - fromPrice(b));
@@ -101,7 +101,7 @@ function Shelf({ items, selId, onSelect, openPanel, sellBeats, producerFilter, s
         <button className={chip(g === 'All')} onClick={() => setG('All')}>All</button>
         {genres.map(x => <button key={x} className={chip(g === x)} onClick={() => setG(x)}>{x}</button>)}
         <span className="w-[2px] bg-ink/30 mx-1 hidden sm:block" />
-        {[['All', 'Beats + kits'], ['beat', 'Beats'], ['kit', 'Kits + packs']].map(([v, l]) => <button key={v} className={chip(type === v)} onClick={() => setType(v)}>{l}</button>)}
+        {[['All', 'Everything'], ['beat', 'Beats'], ['kit', 'Kits'], ['pack', 'Sound packs']].map(([v, l]) => <button key={v} className={chip(type === v)} onClick={() => setType(v)}>{l}<span className="ml-1.5 font-mono text-[12px] opacity-70">{v === 'All' ? products.length : products.filter(p => shelfKind(p) === v).length}</span></button>)}
       </div>
       <div className="flex flex-wrap gap-3 items-center">
         <TapTempo tapped={tapped} setTapped={setTapped} />
@@ -113,11 +113,11 @@ function Shelf({ items, selId, onSelect, openPanel, sellBeats, producerFilter, s
       </div>
     </div>}
     {list.length ? <div className="mt-7 grid gap-5 grid-cols-2 md:grid-cols-3 xl:grid-cols-5">{list.map(it => <Tile key={it.id} it={it} selected={selId === it.id} onSelect={onSelect} openPanel={openPanel} />)}</div>
-      : <div className="mt-7 bg-crm plate rounded-md p-10 text-center"><p className="font-extrabold text-lg">{products.length ? 'Nothing on this shelf matches.' : 'No beats or kits yet.'}</p>
+      : <div className="mt-7 bg-crm plate rounded-md p-10 text-center"><p className="font-extrabold text-lg">{products.length ? (type === 'kit' && !products.some(p => shelfKind(p) === 'kit') ? 'No kits yet. Producers: upload yours from the dashboard.' : type === 'pack' && !products.some(p => shelfKind(p) === 'pack') ? 'No sound packs yet. Producers: upload yours from the dashboard.' : 'Nothing on this shelf matches.') : 'No beats or kits yet.'}</p>
         <p className="text-mut mt-1">{products.length ? (tapped ? 'Try tapping again a little faster or slower.' : 'Clear a filter or two.') : 'Producers are setting up. Check back soon.'}</p></div>}
     {profile?.role !== 'producer' && <div className="mt-10 bg-ink text-crm rounded-md p-5 sm:p-6 grid md:grid-cols-[minmax(0,1fr)_auto] gap-4 items-center" style={{ boxShadow: '6px 6px 0 #E3261B' }}>
       <div><p className="sign text-yel text-[clamp(24px,3vw,34px)]">Producer? Sell here.</p>
-        <p className="mt-1 text-[15px] text-crm/85">Upload beats with MP3, WAV and stems, or drum kits and sound packs. Set a price per licence, run your own package deals and get paid to MoMo. Buyers only get your files after paying.</p></div>
+        <p className="mt-1 text-[15px] text-crm/85">Upload beats with MP3, WAV and stems, drum kits, or sound packs. Set a price per licence, run your own package deals and get paid to MoMo. Buyers only get your files after paying.</p></div>
       <button onClick={sellBeats} className="h-12 px-5 rounded bg-yel text-ink font-extrabold flex items-center gap-2 justify-center"><Ic n="Upload" size={18} />Start selling</button>
     </div>}
   </section>);

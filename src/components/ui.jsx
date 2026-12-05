@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play, Pause, Loader2, ChevronLeft, ChevronRight, ShoppingBag, ShoppingCart, X, Check, Plus, Minus, Upload, Search, Heart, Share2,
   Download, Tag, HandCoins, FileText, Music, LayoutDashboard, Library, Store, LogOut, ArrowLeft, ArrowRight, User, Disc3, Package,
@@ -70,3 +70,29 @@ export function Kpi({ label, value, sub, tone }) {
   return <div className="bg-char border-2 border-ln rounded-md p-4"><p className="text-[13px] text-mut2">{label}</p><p className={'sign text-[clamp(20px,2.4vw,28px)] mt-1 num whitespace-nowrap ' + (tone || 'text-crm')}>{value}</p>{sub && <p className="text-[13px] text-mut2 mt-0.5">{sub}</p>}</div>;
 }
 export const go = id => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+
+/* Drag-and-drop file target. Tapping still opens the normal file picker, so phones work the same. */
+if (typeof window !== 'undefined' && !window.__kswDropGuard) {
+  window.__kswDropGuard = true; // a file dropped outside a drop zone must not navigate away from the form
+  ['dragover', 'drop'].forEach(ev => window.addEventListener(ev, e => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); }));
+}
+const accepts = (accept, f) => !accept || accept.split(',').some(a => {
+  a = a.trim().toLowerCase(); const n = f.name.toLowerCase(), t = (f.type || '').toLowerCase();
+  return a.startsWith('.') ? n.endsWith(a) : a.endsWith('/*') ? t.startsWith(a.slice(0, -1)) : t === a;
+});
+export function DropZone({ onFiles, accept, multiple, children, className = '', inputId, onReject }) {
+  const [over, setOver] = useState(false), depth = useRef(0);
+  const take = list => { const all = [...(list || [])], ok = all.filter(f => accepts(accept, f));
+    if (ok.length) onFiles(multiple ? ok : ok.slice(0, 1)); if (all.length > ok.length) onReject?.(all.length - ok.length); };
+  return (<div className={'relative rounded border-2 border-dashed p-4 transition-colors ' + (over ? 'border-yel bg-yel/10' : 'border-ln') + ' ' + className}
+    onDragEnter={e => { e.preventDefault(); depth.current++; setOver(true); }} onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
+    onDragLeave={() => { depth.current = Math.max(0, depth.current - 1); if (!depth.current) setOver(false); }}
+    onDrop={e => { e.preventDefault(); depth.current = 0; setOver(false); take(e.dataTransfer.files); }}>
+    {children}
+    {inputId && <input type="file" id={inputId} multiple={multiple} accept={accept} className="sr-only" onChange={e => { take(e.target.files); e.target.value = ''; }} />}
+    {over && <div className="pointer-events-none absolute inset-0 rounded flex items-center justify-center bg-ink/85 text-yel font-extrabold text-[16px] gap-2"><Ic n="Upload" size={20} />Drop to add</div>}
+  </div>);
+}
+/** Button that opens the DropZone's picker. */
+export const PickButton = ({ htmlFor, children, strong }) => <label htmlFor={htmlFor} className={'inline-flex h-10 px-4 rounded font-extrabold items-center gap-2 cursor-pointer text-[14px] w-max ' + (strong ? 'bg-yel text-ink' : 'border-2 border-ln')}><Ic n="Upload" size={16} />{children}</label>;
+export const DropHint = ({ what }) => <span className="hidden md:inline text-[13px] text-mut2">or drag {what} here</span>;

@@ -5,6 +5,9 @@ A beat store for Kampala producers and artists.
 - **Producers** sign up, upload beats (preview, untagged MP3, WAV, stems) and kits or sound packs, price each licence, run package deals, accept offers, take mixing / mastering / remake jobs and request MoMo or Airtel payouts.
 - **Artists** browse the 3D crate and shelf, preview, keep a bag that follows them across devices, check out with MTN MoMo or Airtel Money (PIN prompt straight to their phone) or Visa / Mastercard, all through Relworx, then download their files and licence documents from My library.
 
+## Voice tags
+Every beat preview gets a voice tag mixed in when the producer publishes (in their browser, then saved as a 128 kbps MP3). The store's universal tag is set in Store admin (a built-in sting is used until one is uploaded); producers can upload their own tag under Dashboard → Profile and choose store tag, their tag, or both, and how often. Buyers' MP3, WAV and stems are never tagged. Older beats can be re-tagged from their untagged MP3 via Edit.
+
 ## Stack
 - React + Vite + Tailwind, Three.js crate (lazy-loaded)
 - Supabase: Postgres with row-level security, Auth, Storage, Edge Functions (`create-order`, `verify-payment`, `relworx-webhook`, `relworx-return`)

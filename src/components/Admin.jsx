@@ -3,6 +3,7 @@ import { supabase, errText } from '../lib/supabase';
 import { L, SVC_LABEL, dateGB, money } from '../lib/catalog';
 import { useStore } from '../lib/store';
 import { Kpi, Panel, Spin, inputCls, lbl } from './ui';
+import { StoreTagPanel } from './TagPanel';
 
 export function Admin() {
   const { notify, cur } = useStore();
@@ -37,6 +38,7 @@ export function Admin() {
       </div>
       {s.payments_mode === 'live' && <p className="mt-2 text-[13px] text-yel">Live mode needs the Relworx API key, account number and webhook key saved in Supabase, or checkout will refuse orders.</p>}
       <button onClick={saveSettings} className="mt-4 h-11 px-4 rounded bg-yel text-ink font-extrabold">Save settings</button></Panel>
+    <StoreTagPanel />
     <Panel title="Payout requests">{d.payouts.length ? <ul className="grid gap-2">{d.payouts.map(p => <li key={p.id} className="flex flex-wrap items-center gap-3 border-t border-ln pt-2 text-[14px]">
       <span className="flex-1 min-w-[200px]"><b>{p.producer?.name}</b> · {money(p.amount, cur)} to {p.network === 'mtn' ? 'MTN' : 'Airtel'} {p.to_number} · {dateGB(p.created_at)}</span>
       {p.status === 'requested' ? <button onClick={() => markPaid(p)} className="h-9 px-3 rounded bg-grn text-crm font-bold">I’ve sent it · mark paid</button> : <span className="text-grn font-bold">Paid</span>}</li>)}</ul> : <p className="text-mut2">No payout requests.</p>}</Panel>

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { supabase, errText } from './supabase';
 import { ls, L } from './catalog';
 
-const Ctx = createContext(null);
+export const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
 
 const PRODUCT_SELECT = '*, producer:profiles!products_producer_id_fkey(id,name,bio,deal_on,deal_buy,deal_free,free_dl,accept_offers)';

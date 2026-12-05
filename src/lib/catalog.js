@@ -2,7 +2,11 @@
 export const RATE = 3700; // indicative UGX per USD, display only
 export const GENRES = ['Afrobeat', 'Kidandali', 'Dancehall', 'Hip Hop', 'Amapiano', 'RnB', 'Gospel', 'Other'];
 export const MOODS = ['Romantic', 'Energetic', 'Party', 'Dark', 'Uplifting', 'Chill', 'Spiritual', 'Aggressive'];
-export const KIT_KINDS = ['Drum kit', 'Sound pack', 'Loop kit', 'One-shots', 'Preset bank', 'MIDI pack'];
+export const KIT_KINDS = ['Drum kit', 'One-shots', 'Loop kit', 'MIDI pack', 'Preset bank'];
+export const PACK_KINDS = ['Sound pack', 'Sample pack', 'Vocal pack', 'FX pack', 'Instrument pack'];
+/** Kits and sound packs are both stored as type 'kit'; the kind decides which shelf tab they sit on. */
+export const isPack = p => p?.type === 'kit' && PACK_KINDS.includes(p.kit_kind);
+export const shelfKind = p => p?.type === 'beat' ? 'beat' : isPack(p) ? 'pack' : 'kit';
 const NOTES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 export const KEYS_ALL = NOTES.flatMap(k => [k + ' maj', k + ' min']);
 

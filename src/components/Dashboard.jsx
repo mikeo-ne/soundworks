@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase, errText } from '../lib/supabase';
 import { Engine } from '../lib/audio';
-import { AIRTEL, L, LICENSES, MTN, SVC_LABEL, ago, dateGB, kUGX, money, normPhone, priceOf, tiersFor, fromPrice } from '../lib/catalog';
+import { AIRTEL, L, LICENSES, MTN, SVC_LABEL, ago, dateGB, kUGX, money, normPhone, priceOf, tiersFor, fromPrice, isPack } from '../lib/catalog';
 import { PRODUCT_SELECT, useStore } from '../lib/store';
 import { ProductForm } from './ProductForm';
+import { ProducerTagPanel } from './TagPanel';
 import { Cover, ErrLine, Ic, Kpi, Panel, Spin, inputCls, lbl } from './ui';
 
 const TABS = [['overview', 'Overview', 'LayoutDashboard'], ['listings', 'My listings', 'Disc3'], ['upload', 'Upload', 'Upload'], ['sales', 'Sales', 'Receipt'], ['offers', 'Offers', 'HandCoins'],
@@ -34,7 +35,7 @@ export function Dashboard({ openDoc, openPanel, showStore }) {
   const last30 = series.reduce((a, v) => a + v, 0), mx = Math.max(...series, 1), plays = d.mine.reduce((a, p) => a + (p.plays || 0), 0);
   const perItem = d.mine.map(p => { const ss = real.filter(s => s.product_id === p.id); return { p, n: ss.length, amt: ss.reduce((a, s) => a + s.price, 0) }; }).sort((a, b) => b.amt - a.amt);
   const topMax = Math.max(...perItem.map(x => x.amt), 1);
-  const todo = [['Add your MoMo or Airtel payout number', !!account?.payout_number, 'payouts'], ['Upload your first beat or kit', d.mine.length > 0, 'upload'], ['Choose your studio services', (profile?.services || []).length > 0, 'profile']];
+  const todo = [['Add your MoMo or Airtel payout number', !!account?.payout_number, 'payouts'], ['Upload your first beat or kit', d.mine.length > 0, 'upload'], ['Choose your studio services', (profile?.services || []).length > 0, 'profile'], ['Upload your own voice tag (optional)', !!profile?.tag_path, 'profile']];
   const setStatus = async (p, status) => { setBusy(p.id); const { error } = await supabase.from('products').update({ status }).eq('id', p.id); setBusy(null); if (error) return notify(errText(error), 'err'); notify(p.title + (status === 'hidden' ? ' hidden from the store' : ' is live again')); done(); };
   const remove = async p => {
     setBusy(p.id);
@@ -93,9 +94,9 @@ export function Dashboard({ openDoc, openPanel, showStore }) {
               const groups = Object.entries(p.files || {}).filter(([, v]) => v?.length).map(([k]) => k);
               return <li key={p.id} className="rounded border-2 border-ln p-3 grid grid-cols-[52px_minmax(0,1fr)] sm:grid-cols-[52px_minmax(0,1fr)_auto] gap-3 items-center">
                 <button onClick={() => Engine.toggle(p)} aria-label={'Play ' + p.title}><Cover it={p} className="rounded-sm" /></button>
-                <div className="min-w-0"><p className="font-bold flex items-center gap-2 flex-wrap break-words">{p.title}<span className={'text-[11px] px-1.5 py-0.5 rounded-sm font-mono ' + pill[1]}>{pill[0]}</span><span className="text-[11px] px-1.5 py-0.5 rounded-sm font-mono bg-ink">{p.type === 'kit' ? p.kit_kind || 'Kit' : 'Beat'}</span></p>
+                <div className="min-w-0"><p className="font-bold flex items-center gap-2 flex-wrap break-words">{p.title}<span className={'text-[11px] px-1.5 py-0.5 rounded-sm font-mono ' + pill[1]}>{pill[0]}</span><span className="text-[11px] px-1.5 py-0.5 rounded-sm font-mono bg-ink">{p.type === 'kit' ? p.kit_kind || 'Kit' : 'Beat'}</span>{p.type === 'beat' && !p.preview_tagged && <button onClick={() => setEdit(p)} className="text-[11px] px-1.5 py-0.5 rounded-sm font-mono bg-red text-crm">Preview not tagged · fix</button>}</p>
                   <p className="font-mono text-[12px] text-mut2 num">{[p.bpm && p.bpm + ' BPM', p.musical_key].filter(Boolean).join(' · ')}{p.bpm ? ' · ' : ''}{(p.plays || 0).toLocaleString('en-US')} plays · {ss.length} sales · {kUGX(ss.reduce((a, s) => a + s.price, 0), cur)}</p>
-                  <p className="font-mono text-[12px] text-mut2 num">{p.type === 'beat' ? tiersFor(p).map(l => l.label.replace(' Lease', '') + ' ' + kUGX(priceOf(p, l.id), cur)).join(' · ') : 'Kit ' + kUGX(priceOf(p, 'kit'), cur)}{groups.length ? ' · files: ' + groups.join(', ') : ''}</p></div>
+                  <p className="font-mono text-[12px] text-mut2 num">{p.type === 'beat' ? tiersFor(p).map(l => l.label.replace(' Lease', '') + ' ' + kUGX(priceOf(p, l.id), cur)).join(' · ') : (isPack(p) ? 'Pack ' : 'Kit ') + kUGX(priceOf(p, 'kit'), cur)}{groups.length ? ' · files: ' + groups.join(', ') : ''}</p></div>
                 <div className="col-span-2 sm:col-span-1 flex flex-wrap gap-1.5 sm:justify-end">
                   {p.status !== 'sold' && <><button onClick={() => setEdit(p)} className="h-9 px-3 rounded border-2 border-ln font-bold text-[13px]">Edit</button>
                     <button disabled={busy === p.id} onClick={() => setStatus(p, p.status === 'hidden' ? 'live' : 'hidden')} className="h-9 px-3 rounded border-2 border-ln font-bold text-[13px]">{p.status === 'hidden' ? 'Show' : 'Hide'}</button></>}
@@ -205,7 +206,7 @@ function PayoutsTab({ d, account, refreshMe, notify, reload }) {
 function ProfileTab({ profile, refreshMe, notify }) {
   const [name, setName] = useState(profile.name), [bio, setBio] = useState(profile.bio || ''), [svcs, setSvcs] = useState(profile.services || []);
   const save = async () => { if (name.trim().length < 2) return notify('Enter a name', 'err'); const { error } = await supabase.from('profiles').update({ name: name.trim(), bio: bio.trim(), services: svcs }).eq('id', profile.id); if (error) return notify(errText(error), 'err'); await refreshMe(); notify('Profile saved'); };
-  return (<Panel title="Your public profile">
+  return (<><Panel title="Your public profile">
     <div className="grid gap-4 max-w-[640px]">
       <label className="block"><span className={lbl}>Producer name</span><input id="pf-name" maxLength={60} className={inputCls} value={name} onChange={e => setName(e.target.value)} /></label>
       <label className="block"><span className={lbl}>Bio shown on your beats</span><textarea id="pf-bio" rows="3" maxLength={300} className={inputCls + ' h-auto py-2'} value={bio} onChange={e => setBio(e.target.value)} placeholder="Where you're from, what you make, who you've worked with" />
@@ -213,5 +214,6 @@ function ProfileTab({ profile, refreshMe, notify }) {
       <fieldset><legend className={lbl}>Studio work you take on</legend><div className="grid grid-cols-3 gap-2">{Object.entries(SVC_LABEL).map(([k, l]) => <button type="button" key={k} aria-pressed={svcs.includes(k)} onClick={() => setSvcs(x => x.includes(k) ? x.filter(y => y !== k) : [...x, k])}
         className={'min-h-[48px] rounded border-2 font-bold px-2 ' + (svcs.includes(k) ? 'border-yel bg-yel text-ink' : 'border-ln')}>{l}</button>)}</div></fieldset>
       <button onClick={save} className="h-11 px-4 rounded bg-yel text-ink font-extrabold w-max">Save profile</button>
-    </div></Panel>);
+    </div></Panel>
+    <ProducerTagPanel /></>);
 }
