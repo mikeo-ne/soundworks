@@ -32,4 +32,4 @@ Environment (`.env`): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (public valu
 
 How a payment is confirmed: checkout asks Relworx for the payment's status every few seconds while the buyer approves the prompt; the webhook covers buyers who close the tab. Nothing unlocks until Relworx itself reports the payment as successful for the full amount.
 
-Live site: https://kampala-soundworks.vercel.app (every push to main deploys automatically).
+Live site: https://kampalasoundworks.vercel.app (Vercel team MIKE 1NE, project `soundworks`; every push to main deploys automatically).

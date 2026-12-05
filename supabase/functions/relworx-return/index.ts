@@ -2,7 +2,7 @@
 // Relworx sends the buyer here after the card page; we check the payment and send them back to the store.
 import { admin, settle } from "../_shared/store.ts";
 
-const FALLBACK = "https://kampala-soundworks.vercel.app/";
+const FALLBACK = "https://kampalasoundworks.vercel.app/";
 
 Deno.serve(async (req) => {
   let ref: string | null = new URL(req.url).searchParams.get("customer_reference");
