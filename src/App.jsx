@@ -14,6 +14,7 @@ const Dashboard = lazy(() => import('./components/Dashboard').then(m => ({ defau
 import { Library } from './components/Library';
 const Admin = lazy(() => import('./components/Admin').then(m => ({ default: m.Admin })));
 import { Spin, go } from './components/ui';
+import { Boundary } from './components/Boundary';
 
 const parseHash = () => { const h = location.hash.replace(/^#\/?/, ''); const [a, b] = h.split('/'); return { page: a || '', arg: b || null }; };
 
@@ -94,7 +95,7 @@ export default function App() {
 
   return (<div className="min-h-screen pb-[132px] md:pb-[72px]">
     <Header view={view} nav={nav} openAuth={openAuth} openBag={() => setBag(true)} sellBeats={sellBeats} barRef={barRef} />
-    <Suspense fallback={<section className="gut py-16 text-yel"><Spin size={28} /></section>}>{body}</Suspense>
+    <Boundary resetKey={route.page}><Suspense fallback={<section className="gut py-16 text-yel"><Spin size={28} /></section>}>{body}</Suspense></Boundary>
     <footer className="gut bg-ink border-t-2 border-ln py-8 text-[14px] text-mut2 flex flex-wrap gap-x-8 gap-y-2">
       <span className="sign text-crm">KAMPALA SOUNDWORKS</span><span>Kampala, Uganda</span>
       <button onClick={sellBeats} className="underline text-yel">Sell your beats and kits here</button>

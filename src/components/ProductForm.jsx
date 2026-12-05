@@ -7,7 +7,7 @@ import { fileStore, putDeliverable, removeDeliverables } from '../lib/files';
 import { clearCoverCache } from '../lib/covers';
 import { DropHint, DropZone, ErrLine, Ic, PickButton, Spin, inputCls, lbl } from './ui';
 
-MAX_PREVIEW = 25 * 1048576, MAX_SOURCE = 400 * 1048576, MAX_COVER = 5 * 1048576;
+const MAX_PREVIEW = 25 * 1048576, MAX_SOURCE = 400 * 1048576, MAX_COVER = 5 * 1048576;
 const clean = n => n.normalize('NFKD').replace(/[^\w.\-]+/g, '_').replace(/_+/g, '_').slice(-80) || 'file';
 const GROUPS_FOR = type => type === 'kit' ? ['kit'] : ['mp3', 'wav', 'stems'];
 const NEEDS = { basic: 'mp3', wav: 'wav', stems: 'stems', unl: 'stems', excl: 'stems' };
