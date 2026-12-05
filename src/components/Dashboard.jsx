@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase, errText } from '../lib/supabase';
+import { removeDeliverables } from '../lib/files';
 import { Engine } from '../lib/audio';
 import { AIRTEL, L, LICENSES, MTN, SVC_LABEL, ago, dateGB, kUGX, money, normPhone, priceOf, tiersFor, fromPrice, isPack } from '../lib/catalog';
 import { PRODUCT_SELECT, useStore } from '../lib/store';
@@ -39,11 +40,11 @@ export function Dashboard({ openDoc, openPanel, showStore }) {
   const setStatus = async (p, status) => { setBusy(p.id); const { error } = await supabase.from('products').update({ status }).eq('id', p.id); setBusy(null); if (error) return notify(errText(error), 'err'); notify(p.title + (status === 'hidden' ? ' hidden from the store' : ' is live again')); done(); };
   const remove = async p => {
     setBusy(p.id);
-    const paths = { previews: [p.preview_path].filter(Boolean), covers: [p.cover_path].filter(Boolean), deliverables: Object.values(p.files || {}).flat().map(f => f.path) };
+    const paths = { previews: [p.preview_path].filter(Boolean), covers: [p.cover_path].filter(Boolean) }, delivs = Object.values(p.files || {}).flat();
     const sold = d.sales.some(s => s.product_id === p.id);
     if (sold) { await supabase.from('products').update({ status: 'hidden' }).eq('id', p.id); notify('Buyers still need these files, so it’s hidden instead of deleted'); }
     else { const { error } = await supabase.from('products').delete().eq('id', p.id); if (error) { setBusy(null); return notify(errText(error), 'err'); }
-      for (const [b, list] of Object.entries(paths)) if (list.length) await supabase.storage.from(b).remove(list); notify(p.title + ' deleted'); }
+      for (const [b, list] of Object.entries(paths)) if (list.length) await supabase.storage.from(b).remove(list); await removeDeliverables(delivs); notify(p.title + ' deleted'); }
     setBusy(null); setDel(null); done();
   };
   const respond = async (o, accept) => { const { error } = await supabase.rpc('respond_offer', { oid: o.id, accept }); if (error) return notify(errText(error), 'err'); notify(accept ? 'Offer accepted. ' + o.buyer_name + ' can now pay from their library.' : 'Offer declined'); load(); };

@@ -33,3 +33,9 @@ Environment (`.env`): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (public valu
 How a payment is confirmed: checkout asks Relworx for the payment's status every few seconds while the buyer approves the prompt; the webhook covers buyers who close the tab. Nothing unlocks until Relworx itself reports the payment as successful for the full amount.
 
 Live site: https://kampalasoundworks.vercel.app (Vercel team MIKE 1NE, project `soundworks`; every push to main deploys automatically).
+
+## Big files on Cloudflare R2
+
+Buyer files (MP3, WAV, stems, kit ZIPs) go to a private Cloudflare R2 bucket once these Supabase Edge Function secrets are set:
+`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. Until then uploads fall back to Supabase Storage (50 MB cap on the free plan).
+The `r2-files` function signs short-lived upload/download links; keys never reach the browser. The bucket needs a CORS rule allowing `PUT` from the site's origin.

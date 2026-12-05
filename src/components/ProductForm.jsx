@@ -3,10 +3,11 @@ import { supabase, errText, publicUrl } from '../lib/supabase';
 import { GENRES, KEYS_ALL, KIT_KINDS, PACK_KINDS, LICENSES, MOODS, ORDER, fmtSize, GROUP_LABEL, isPack } from '../lib/catalog';
 import { loadTags, tagBeat, tagSummary, toMp3, untaggedSource } from '../lib/tagger';
 import { useStore } from '../lib/store';
+import { fileStore, putDeliverable, removeDeliverables } from '../lib/files';
 import { clearCoverCache } from '../lib/covers';
 import { DropHint, DropZone, ErrLine, Ic, PickButton, Spin, inputCls, lbl } from './ui';
 
-const MAX_DELIVER = 50 * 1048576, MAX_PREVIEW = 25 * 1048576, MAX_SOURCE = 400 * 1048576, MAX_COVER = 5 * 1048576;
+MAX_PREVIEW = 25 * 1048576, MAX_SOURCE = 400 * 1048576, MAX_COVER = 5 * 1048576;
 const clean = n => n.normalize('NFKD').replace(/[^\w.\-]+/g, '_').replace(/_+/g, '_').slice(-80) || 'file';
 const GROUPS_FOR = type => type === 'kit' ? ['kit'] : ['mp3', 'wav', 'stems'];
 const NEEDS = { basic: 'mp3', wav: 'wav', stems: 'stems', unl: 'stems', excl: 'stems' };
@@ -50,6 +51,10 @@ export function ProductForm({ existing, onDone, onCancel }) {
   useEffect(() => { if (!edit) return; supabase.from('product_links').select('*').eq('product_id', existing.id).then(({ data }) => {
     const l = {}, u = {}; (data || []).forEach(r => { l[r.grp] = r.url; u[r.grp] = true; }); setLinks(p => ({ ...p, ...l })); setUseLink(p => ({ ...p, ...u })); }); }, [edit, existing]);
 
+  const [MAX_DELIVER, setMaxDeliver] = useState(50 * 1048576);
+  useEffect(() => { fileStore().then(st => setMaxDeliver(st.max)); }, []);
+  const maxLabel = MAX_DELIVER >= 1024 * 1048576 ? Math.floor(MAX_DELIVER / (1024 * 1048576)) + ' GB' : Math.round(MAX_DELIVER / 1048576) + ' MB';
+
   const existingFiles = g => existing?.files?.[g] || [];
   const has = g => (useLink[g] ? /^https:\/\/\S+$/.test(links[g].trim()) : (files[g].length > 0 || existingFiles(g).length > 0));
   const locked = t => !hasEff(NEEDS[t]);
@@ -83,7 +88,7 @@ export function ProductForm({ existing, onDone, onCancel }) {
     if (cover && !/^image\/(jpeg|png|webp)$/.test(cover.type)) er.cover = 'Use a JPG, PNG or WebP image.';
     for (const g of GROUPS_FOR(type)) {
       if (useLink[g] && links[g].trim() && !/^https:\/\/\S+$/.test(links[g].trim())) er['f_' + g] = 'Paste a full https:// link.';
-      const big = files[g].find(x => x.size > MAX_DELIVER); if (big && !useLink[g]) er['f_' + g] = big.name + ' is over 50 MB. Use a Google Drive or Dropbox link instead.';
+      const big = files[g].find(x => x.size > MAX_DELIVER); if (big && !useLink[g]) er['f_' + g] = big.name + ' is over ' + maxLabel + '. Use a Google Drive or Dropbox link instead.';
     }
     if (type === 'beat') {
       if (!hasEff('mp3')) er.f_mp3 = 'Add the untagged MP3 buyers get, or a WAV and we make the MP3 from it.';
@@ -103,7 +108,7 @@ export function ProductForm({ existing, onDone, onCancel }) {
 
   const submit = async e => {
     e.preventDefault(); if (!validate()) return; setBusy(true);
-    const pid = existing?.id || crypto.randomUUID(); const uploaded = [];
+    const pid = existing?.id || crypto.randomUUID(); const uploaded = [], newFiles = [];
     const put = async (bucket, path, file) => {
       setProgress('Uploading ' + file.name + '…');
       const { error } = await supabase.storage.from(bucket).upload(path, file, { upsert: true, contentType: file.type || undefined, cacheControl: '3600' });
@@ -139,7 +144,7 @@ export function ProductForm({ existing, onDone, onCancel }) {
         const list = files[g].length ? files[g] : (extra[g] || []);
         if (!list.length) continue;
         fileMeta[g] = [];
-        for (const file of list) { const path = `${uid}/${pid}/${g}/${clean(file.name)}`; await put('deliverables', path, file); fileMeta[g].push({ path, name: file.name, size: file.size }); }
+        for (const file of list) { const path = `${uid}/${pid}/${g}/${clean(file.name)}`; setProgress('Uploading ' + file.name + '…'); const rec = await putDeliverable(path, file, p => setProgress('Uploading ' + file.name + '… ' + Math.round(p * 100) + '%')); newFiles.push(rec); fileMeta[g].push(rec); }
       }
       row.files = fileMeta;
       setProgress('Saving the listing…');
@@ -154,6 +159,7 @@ export function ProductForm({ existing, onDone, onCancel }) {
       clearCoverCache(); notify(edit ? 'Listing updated' : row.title + ' is live in the store'); onDone?.(pid);
     } catch (x) {
       if (!edit && uploaded.length) for (const [b, p] of uploaded) supabase.storage.from(b).remove([p]);
+      if (!edit && newFiles.length) removeDeliverables(newFiles);
       setErr({ form: errText(x) });
     } finally { setBusy(false); setProgress(''); }
   };
@@ -198,7 +204,7 @@ export function ProductForm({ existing, onDone, onCancel }) {
         </section>
 
         <section className="grid gap-3"><p className="font-extrabold">2 · Files buyers get</p>
-          <p className="text-[13px] text-mut2 -mt-1">Kept private. Each buyer can only download the files their licence covers, after payment. Uploads up to 50 MB each; for bigger stem packs paste a Google Drive or Dropbox link.</p>
+          <p className="text-[13px] text-mut2 -mt-1">Kept private. Each buyer can only download the files their licence covers, after payment. Uploads up to {maxLabel} each{MAX_DELIVER < 1024 * 1048576 ? '; for bigger files paste a Google Drive or Dropbox link' : ''}.</p>
           {GROUPS_FOR(type).map(g => <DropZone key={g} inputId={useLink[g] ? undefined : 'pf-file-' + g} accept={ACCEPT[g]} multiple={g === 'stems'} onFiles={fs => { if (useLink[g]) setUseLink(p => ({ ...p, [g]: false })); addFiles(g, fs); }} onReject={reject('f_' + g)}>
             <div className="flex items-center gap-2 flex-wrap"><p className="font-bold mr-auto">{g === 'kit' && kind === 'pack' ? 'Pack files' : GROUP_LABEL[g]}{g === 'mp3' || g === 'kit' ? '' : ' (optional)'}</p>
               <div className="flex text-[13px] font-bold border-2 border-ln rounded overflow-hidden">{[['file', 'Upload'], ['link', 'Link']].map(([v, l]) =>
@@ -207,7 +213,7 @@ export function ProductForm({ existing, onDone, onCancel }) {
             {g === 'mp3' && mp3From && !files.mp3.length && <p className="mt-2 text-[13px] text-grn flex gap-1.5 items-center"><Ic n="Check" size={14} />We’ll make a 320 kbps MP3 from {mp3From.name} when you publish.</p>}
             {g === 'wav' && wavFromPreview && <p className="mt-2 text-[13px] text-grn flex gap-1.5 items-center"><Ic n="Check" size={14} />Using {preview.name} from the beat box.</p>}
             {g === 'wav' && type === 'beat' && preview && isWav(preview) && preview.size > MAX_DELIVER && !useLink.wav && !files.wav.length && !existingFiles('wav').length &&
-              <p className="mt-2 text-[13px] text-mut2">{preview.name} is over 50 MB, so it can’t be stored here. To sell the WAV Lease, paste a Google Drive or Dropbox link to it.</p>}
+              <p className="mt-2 text-[13px] text-mut2">{preview.name} is over {maxLabel}, so it can’t be stored here. To sell the WAV Lease, paste a Google Drive or Dropbox link to it.</p>}
             {useLink[g] ? <input id={'pf-link-' + g} className={inputCls + ' mt-2'} placeholder="https://drive.google.com/…" value={links[g]} onChange={e => setLinks(p => ({ ...p, [g]: e.target.value }))} />
               : <div className="mt-2 grid gap-1.5">
                 {files[g].map(x => <div key={x.name} className="flex items-center gap-2 text-[13px] bg-ink rounded px-2 py-1.5"><Ic n="FileAudio" size={15} /><span className="flex-1 truncate font-mono">{x.name}</span><span className="font-mono text-mut2">{fmtSize(x.size)}</span>

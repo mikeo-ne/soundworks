@@ -2,7 +2,8 @@
 // the store tag and/or the producer's own tag are mixed into the PUBLIC preview every few seconds,
 // and the result is encoded as an MP3. Buyers' files (MP3, WAV, stems) are never touched.
 import { Mp3Encoder } from '@breezystack/lamejs';
-import { publicUrl, supabase } from './supabase';
+import { publicUrl } from './supabase';
+import { deliverableBlob } from './files';
 
 const SR = 44100;
 const Offline = () => window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -107,7 +108,7 @@ export async function toMp3(file, kbps, onProgress = () => {}) {
 /** Where to take the untagged audio from when re-tagging an existing beat. */
 export async function untaggedSource(existing) {
   const mp3 = existing?.files?.mp3?.[0];
-  if (mp3?.path) { const { data, error } = await supabase.storage.from('deliverables').download(mp3.path); if (!error && data) return data; }
+  if (mp3?.path) { try { return await deliverableBlob(mp3); } catch (e) { /* fall back to the preview */ } }
   if (existing?.preview_path && !existing.preview_tagged) { const r = await fetch(publicUrl('previews', existing.preview_path)); if (r.ok) return await r.blob(); }
   return null;
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase, errText } from '../lib/supabase';
+import { deliverableUrl } from '../lib/files';
 import { CAPS, GRANTS, GROUP_LABEL, L, SVC_LABEL, dateGB, fmtSize, money, nextTier, priceOf } from '../lib/catalog';
 import { PRODUCT_SELECT, useStore } from '../lib/store';
 import { Cover, Ic, Spin } from './ui';
@@ -10,10 +11,8 @@ function Downloads({ item, p, links }) {
   const groups = GRANTS[item.tier] || [];
   const get = async (g, f) => {
     setBusy(f.path);
-    const { data, error } = await supabase.storage.from('deliverables').createSignedUrl(f.path, 600, { download: f.name });
-    setBusy(null);
-    if (error || !data?.signedUrl) { notify('Download not ready: ' + errText(error), 'err'); return; }
-    location.href = data.signedUrl;
+    try { const url = await deliverableUrl(f); setBusy(null); location.href = url; }
+    catch (error) { setBusy(null); notify('Download not ready: ' + errText(error), 'err'); }
   };
   return (<div className="grid gap-1.5">{groups.map(g => { const files = p.files?.[g] || [], link = links.find(l => l.product_id === p.id && l.grp === g);
     if (!files.length && !link) return null;
