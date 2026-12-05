@@ -40,7 +40,10 @@ export function ProductForm({ existing, onDone, onCancel }) {
   const [useLink, setUseLink] = useState({ mp3: false, wav: false, stems: false, kit: false });
   const [err, setErr] = useState({}), [busy, setBusy] = useState(false), [progress, setProgress] = useState('');
   const canRetag = edit && type === 'beat' && (!!existing.files?.mp3?.length || !existing.preview_tagged);
-  const [addTag, setAddTag] = useState(!edit || (type === 'beat' && !existing?.preview_tagged && canRetag));
+  const [retag, setRetag] = useState(false);
+  // Every beat preview carries the voice tags: new beats, new previews and untagged previews are always tagged.
+  const mustTag = type === 'beat' && (!edit || !!preview || !existing?.preview_tagged);
+  const addTag = mustTag || retag;
   const pickKind = k => { setKind(k); setErr({}); setNotes({}); if (k !== 'beat') set('kit_kind', (k === 'pack' ? PACK_KINDS : KIT_KINDS)[0]); };
   const coverPreview = useMemo(() => cover ? URL.createObjectURL(cover) : (existing?.cover_path ? publicUrl('covers', existing.cover_path) : null), [cover, existing]);
 
@@ -161,9 +164,12 @@ export function ProductForm({ existing, onDone, onCancel }) {
                 <div className="mt-3 flex flex-wrap items-center gap-3"><PickButton htmlFor="pf-prev" strong>Choose audio</PickButton><DropHint what="your audio" /></div></>}
             <ErrLine>{note('preview')}</ErrLine>
             {type === 'beat' && <div className="mt-3 rounded bg-ink p-3 text-[14px]">
-              {(!edit || preview || canRetag) ? <label className="flex gap-2 items-start"><input type="checkbox" id="pf-tag" checked={addTag} onChange={e => setAddTag(e.target.checked)} className="w-5 h-5 mt-0.5 accent-[#FFD21F]" />
-                <span><b>{edit && !preview ? (existing.preview_tagged ? 'Re-tag the preview' : 'Add voice tags to the current preview') : 'Add voice tags to the preview'}</b>
-                  <span className="block text-mut2 text-[13px]">{tagSummary({ settings, profile })}{edit && !preview ? (existing.files?.mp3?.length ? ' Made from your untagged MP3.' : ' Made from the current preview.') : ''} Buyers’ files stay clean. Change your tag under Profile.</span></span></label>
+              {mustTag ? <p className="flex gap-2 items-start"><Ic n="Mic" size={16} className="mt-0.5 shrink-0 text-[#FFD21F]" />
+                <span><b>Voice tags are added automatically</b>
+                  <span className="block text-mut2 text-[13px]">{tagSummary({ settings, profile })}{edit && !preview ? (existing.files?.mp3?.length ? ' Made from your untagged MP3 when you save.' : ' Made from the current preview when you save.') : ''} Buyers’ files stay clean. Change your tag under Profile.</span></span></p>
+                : canRetag ? <label className="flex gap-2 items-start"><input type="checkbox" id="pf-tag" checked={retag} onChange={e => setRetag(e.target.checked)} className="w-5 h-5 mt-0.5 accent-[#FFD21F]" />
+                <span><b>Re-tag the preview</b>
+                  <span className="block text-mut2 text-[13px]">Preview already carries voice tags. Tick this to remix it with the current tags. {tagSummary({ settings, profile })}</span></span></label>
                 : <p className="flex gap-2 items-center text-grn"><Ic n="CheckCircle2" size={16} />Preview carries your voice tags. To re-tag it, upload a new preview or add the untagged MP3 below.</p>}
             </div>}
           </DropZone>
