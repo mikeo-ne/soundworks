@@ -1,0 +1,103 @@
+# Builds the free Android app (APK) for Kampala Soundworks.
+# The app opens the live store (https://kampalasoundworks.vercel.app), so store changes show up
+# in the app straight away. A new APK is only built when the app wrapper itself changes,
+# or when someone presses "Run workflow" on the Actions tab.
+#
+# Download link for the newest app (share this, or the file itself, on WhatsApp):
+#   https://github.com/mikeo-ne/soundworks/releases/latest/download/kampala-soundworks.apk
+name: Android app (APK)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'app-shell/**'
+      - 'assets/**'
+      - 'capacitor.config.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/android-apk.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'app-shell/**'
+      - 'capacitor.config.json'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install
+        run: npm ci
+
+      - name: Copy app settings into the Android project
+        run: npx cap sync android
+
+      - name: Unlock the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret, so this is a test build only and will not be published."
+          fi
+
+      - name: Build the APK
+        working-directory: android
+        env:
+          APP_VERSION_CODE: ${{ github.run_number }}
+          APP_VERSION_NAME: 1.0.${{ github.run_number }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'kampala' }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [ -n "$ANDROID_KEYSTORE_PATH" ]; then
+            ./gradlew assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk ../kampala-soundworks.apk
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../kampala-soundworks.apk
+          fi
+
+      - name: Keep the APK with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: kampala-soundworks-apk
+          path: kampala-soundworks.apk
+
+      - name: Publish it as the latest download
+        if: github.ref == 'refs/heads/main' && env.ANDROID_KEYSTORE_PATH != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "android-v1.0.${{ github.run_number }}" kampala-soundworks.apk \
+            --title "Kampala Soundworks for Android 1.0.${{ github.run_number }}" \
+            --notes "Download kampala-soundworks.apk below and open it on an Android phone. If the phone asks, allow Install unknown apps." \
+            --target "${{ github.sha }}" --latest

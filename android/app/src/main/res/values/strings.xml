@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Kampala Soundworks</string>
+    <string name="title_activity_main">Kampala Soundworks</string>
+    <string name="package_name">com.kampalasoundworks.app</string>
+    <string name="custom_url_scheme">com.kampalasoundworks.app</string>
+</resources>

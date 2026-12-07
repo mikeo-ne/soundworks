@@ -1,0 +1,21 @@
+{
+  "appId": "com.kampalasoundworks.app",
+  "appName": "Kampala Soundworks",
+  "webDir": "app-shell",
+  "backgroundColor": "#0E0E0E",
+  "server": {
+    "url": "https://kampalasoundworks.vercel.app",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "backgroundColor": "#0E0E0E",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}
