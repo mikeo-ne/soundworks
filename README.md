@@ -39,3 +39,14 @@ Live site: https://kampalasoundworks.vercel.app (Vercel team MIKE 1NE, project `
 Buyer files (MP3, WAV, stems, kit ZIPs) go to a private Cloudflare R2 bucket once these Supabase Edge Function secrets are set:
 `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. Until then uploads fall back to Supabase Storage (50 MB cap on the free plan).
 The `r2-files` function signs short-lived upload/download links; keys never reach the browser. The bucket needs a CORS rule allowing `PUT` from the site's origin.
+
+## Phone apps
+
+**Android (free APK).** `android/` is a Capacitor wrapper that opens the live store, so store changes reach the app without a new APK. GitHub Actions (`.github/workflows/android-apk.yml`) builds a signed APK whenever the wrapper changes, or on demand from Actions → "Android app (APK)" → Run workflow, and publishes it as the latest release:
+https://github.com/mikeo-ne/soundworks/releases/latest/download/kampala-soundworks.apk
+
+It needs two repository secrets (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_BASE64` (the release keystore, base64) and `ANDROID_KEYSTORE_PASSWORD`. The key alias is `kampala`. Keep the same keystore forever: phones only accept updates signed with the key they first installed. Without the secrets the workflow makes an unpublished test build only.
+
+To change the app icon or splash, replace the PNGs in `assets/` and run `npx @capacitor/assets generate --android`. The Capacitor CLI needs Node 24.
+
+**iPhone (Add to Home Screen).** The site is an installable web app: `public/manifest.webmanifest`, `public/apple-touch-icon.png`, `public/icons/` and a small service worker (`public/sw.js`) that only caches the site's own pages and built files. Phone visitors see a "Get the app" strip with Android download and iPhone steps; it hides once the app is installed.

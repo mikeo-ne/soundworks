@@ -15,6 +15,7 @@ import { Library } from './components/Library';
 const Admin = lazy(() => import('./components/Admin').then(m => ({ default: m.Admin })));
 import { Spin, go } from './components/ui';
 import { Boundary } from './components/Boundary';
+import { AppBanner, GetAppModal, showGetApp } from './components/GetApp';
 
 const parseHash = () => { const h = location.hash.replace(/^#\/?/, ''); const [a, b] = h.split('/'); return { page: a || '', arg: b || null }; };
 
@@ -25,7 +26,7 @@ export default function App() {
   const setLowData = v => { setLowDataRaw(v); ls.set('low', v); };
   const [route, setRoute] = useState(parseHash);
   const [sel, setSelRaw] = useState(0), [panel, setPanel] = useState(null), [doc, setDoc] = useState(null), [bag, setBag] = useState(false), [auth, setAuth] = useState(null);
-  const [pref, setPrefRaw] = useState(() => ls.get('pref', null)), [producerFilter, setProducerFilter] = useState(null), [returned, setReturned] = useState(null), [recovery, setRecovery] = useState(false), [fontsOk, setFontsOk] = useState(false);
+  const [pref, setPrefRaw] = useState(() => ls.get('pref', null)), [producerFilter, setProducerFilter] = useState(null), [returned, setReturned] = useState(null), [recovery, setRecovery] = useState(false), [fontsOk, setFontsOk] = useState(false), [getApp, setGetApp] = useState(false);
   const barRef = useRef(null);
   const setPref = p => { setPrefRaw(p); ls.set('pref', p); notify('Default licence saved'); };
 
@@ -95,11 +96,13 @@ export default function App() {
 
   return (<div className="min-h-screen pb-[132px] md:pb-[72px]">
     <Header view={view} nav={nav} openAuth={openAuth} openBag={() => setBag(true)} sellBeats={sellBeats} barRef={barRef} />
+    <AppBanner open={() => setGetApp(true)} />
     <Boundary resetKey={route.page}><Suspense fallback={<section className="gut py-16 text-yel"><Spin size={28} /></section>}>{body}</Suspense></Boundary>
     <footer className="gut bg-ink border-t-2 border-ln py-8 text-[14px] text-mut2 flex flex-wrap gap-x-8 gap-y-2">
       <span className="sign text-crm">KAMPALA SOUNDWORKS</span><span>Kampala, Uganda</span>
       <button onClick={sellBeats} className="underline text-yel">Sell your beats and kits here</button>
       <span>Prices in UGX; USD at about UGX {RATE.toLocaleString('en-US')} is a guide only.</span>
+      {showGetApp() && <button onClick={() => setGetApp(true)} className="underline text-yel">Get the app</button>}
       {view === 'store' && <button onClick={() => setLowData(!lowData)} className="underline">{lowData ? 'Show the 3D crate' : 'Light view for slow data'}</button>}
     </footer>
     <Deck fallback={crate[sel]} openPanel={openPanel} step={step} />
@@ -108,6 +111,7 @@ export default function App() {
     <Bag open={bag} onClose={() => setBag(false)} openAuth={m => { setBag(false); openAuth(m); }} openDoc={setDoc} returned={returned} clearReturned={() => setReturned(null)} nav={nav} />
     {auth && <Auth mode={auth.mode} role0={auth.role} onClose={() => setAuth(null)} onDone={role => { setAuth(null); if (role === 'producer' && auth.role === 'producer') nav('dashboard'); }} />}
     {recovery && <NewPassword onClose={() => setRecovery(false)} />}
+    {getApp && <GetAppModal onClose={() => setGetApp(false)} />}
     {doc && <LicenceDoc key={doc.it.id + (doc.no || doc.tier)} {...doc} onClose={() => setDoc(null)} />}
   </div>);
 }
