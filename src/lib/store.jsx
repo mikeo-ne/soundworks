@@ -5,7 +5,7 @@ import { ls, L } from './catalog';
 export const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
 
-const PRODUCT_SELECT = '*, producer:profiles!products_producer_id_fkey(id,name,bio,deal_on,deal_buy,deal_free,free_dl,accept_offers)';
+const PRODUCT_SELECT = '*, producer:profiles!products_producer_id_fkey(id,name,bio,deal_on,deal_buy,deal_free,free_dl,accept_offers,pay_ready,services)';
 export { PRODUCT_SELECT };
 
 export function StoreProvider({ children }) {
@@ -19,7 +19,7 @@ export function StoreProvider({ children }) {
   const [cart, setCart] = useState(() => ls.get('guest-cart', []));
   const [toast, setToast] = useState(null);
   const [cur, setCurRaw] = useState(() => ls.get('cur', 'UGX'));
-  const [settings, setSettings] = useState({ payments_mode: 'test', store_fee: 0.1, engineer_share: 0.8, min_payout: 50000 });
+  const [settings, setSettings] = useState({ payments_mode: 'direct', store_fee: 0.1, engineer_share: 0.8, min_payout: 50000 });
   const uid = session?.user?.id || null;
   const merged = useRef(null);
 

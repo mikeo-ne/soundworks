@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase, errText, publicUrl } from '../lib/supabase';
 import { Engine, useAudioVer, usePlaying } from '../lib/audio';
-import { L, money, priceOf, tiersFor } from '../lib/catalog';
+import { L, SVC_LABEL, money, priceOf, tiersFor } from '../lib/catalog';
 import { useStore } from '../lib/store';
 import { Cover, ErrLine, Ic, Spin, TimeLabel, Wave, inputCls } from './ui';
+import { ContactProducer } from './PayDirect';
 
 export function BeatPanel({ it, onClose, openDoc, openAuth, openProducer, setPanel, pref }) {
   const { uid, cart, addProduct, products, notify, cur } = useStore();
@@ -73,10 +74,13 @@ export function BeatPanel({ it, onClose, openDoc, openAuth, openProducer, setPan
               : <div className="grid gap-2"><label className="font-bold text-[14px]" htmlFor="offer-amt">Your offer in UGX (from {min.toLocaleString('en-US')})</label>
                 <div className="flex gap-2"><input id="offer-amt" inputMode="numeric" value={amt} onChange={e => { setAmt(e.target.value.replace(/\D/g, '')); setErr(''); }} className={inputCls + ' font-mono'} />
                   <button onClick={sendOffer} disabled={busy} className="h-11 px-4 rounded bg-yel text-ink font-extrabold whitespace-nowrap">{busy ? <Spin /> : 'Send offer'}</button></div>
-                <p className="text-[13px] text-mut2">{P.name || 'The producer'} accepts or declines in their dashboard. If accepted, you pay from My library.</p><ErrLine>{err}</ErrLine></div>}
+                <p className="text-[13px] text-mut2">{P.name || 'The producer'} accepts or declines in their dashboard. If accepted, you order it from My library and pay them directly.</p><ErrLine>{err}</ErrLine></div>}
           </div>}
         </section>
-        {P.bio && <section className="rounded bg-ink p-3 text-[14px]"><p className="font-bold">{P.name}</p><p className="text-crm/80">{P.bio}</p></section>}
+        {!own && <section className="rounded bg-ink p-3 text-[14px] grid gap-2"><div><p className="font-bold">{P.name}</p>{P.bio && <p className="text-crm/80">{P.bio}</p>}
+          {P.services?.length > 0 && <p className="text-[13px] text-mut2">Also takes {P.services.map(x => SVC_LABEL[x]?.toLowerCase()).filter(Boolean).join(', ')} jobs.</p>}</div>
+          <ContactProducer pid={it.producer_id} name={P.name} about={it.title} openAuth={openAuth} />
+          <p className="text-[12px] text-mut2">Order here, then pay {P.name || 'the producer'} directly by MoMo or bank. Your files unlock when they confirm.</p></section>}
         {more.length > 0 && <section><h3 className="sign text-[18px] mb-2">More from {P.name}</h3>
           <div className="grid grid-cols-4 gap-2">{more.map(m => <button key={m.id} onClick={() => setPanel(m)} className="text-left"><Cover it={m} className="rounded-sm" /><span className="block text-[12px] font-bold mt-1 truncate">{m.title}</span></button>)}</div></section>}
       </div>

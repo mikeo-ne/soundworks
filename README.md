@@ -1,17 +1,27 @@
 # Kampala Soundworks
 
-A beat store for Kampala producers and artists.
+Where Ugandan producers get found for their beats and studio services.
 
-- **Producers** sign up, upload beats (preview, untagged MP3, WAV, stems) and kits or sound packs, price each licence, run package deals, accept offers, take mixing / mastering / remake jobs and request MoMo or Airtel payouts.
-- **Artists** browse the 3D crate and shelf, preview, keep a bag that follows them across devices, check out with MTN MoMo or Airtel Money (PIN prompt straight to their phone) or Visa / Mastercard, all through Relworx, then download their files and licence documents from My library.
+- **Producers** sign up with how buyers pay them (MTN MoMo or Airtel Money number and registered name, and/or bank details) plus their WhatsApp and email, upload beats (preview, untagged MP3, WAV, stems) and kits or sound packs, price each licence, run package deals, accept offers and take mixing / mastering / remake jobs.
+- **Artists** browse the 3D crate and shelf, preview, keep a bag that follows them across devices, and place an order. They then pay the producer directly and send the proof on WhatsApp or email; the producer marks the order paid and the files, licence documents and studio job unlock in My library.
+
+## How orders work (direct to producer)
+
+Online payments are off for now (Relworx sign-ups are closed and Pesapal needs a registered business), so the store runs on direct payments:
+
+1. The buyer's bag becomes one order per producer (`direct-order` function, action `place`), with prices read from the database. Studio jobs go to the producer the buyer picks, or the one with the fewest open jobs.
+2. The buyer sees each producer's MoMo / bank details with the amount and order reference, plus WhatsApp, email and call buttons with the order already written out. The details stay in My library → Orders.
+3. The producer checks the money arrived and taps **Mark as paid** in Dashboard → Orders (action `paid`). That runs the same hand-over as before: licence numbers, upgrades, exclusives marked sold, studio job assigned. Unpaid orders can be cancelled by either side (action `cancel`).
+4. Producers can't upload until they've saved payment details, and the store refuses orders for a producer without them (`profiles.pay_ready`, kept in sync from `accounts` by a trigger).
+
+Payment details are private (`accounts`, own row only) and only reach a buyer who placed an order with that producer. WhatsApp and email reach any signed-in visitor through `producer_contact()`. The store takes no fee on direct orders, and they never count toward store payouts.
 
 ## Voice tags
 Every beat preview gets a voice tag mixed in when the producer publishes (in their browser, then saved as a 128 kbps MP3). The store's universal tag is set in Store admin (a built-in sting is used until one is uploaded); producers can upload their own tag under Dashboard → Profile and choose store tag, their tag, or both, and how often. Buyers' MP3, WAV and stems are never tagged. Older beats can be re-tagged from their untagged MP3 via Edit.
 
 ## Stack
 - React + Vite + Tailwind, Three.js crate (lazy-loaded)
-- Supabase: Postgres with row-level security, Auth, Storage, Edge Functions (`create-order`, `verify-payment`, `relworx-webhook`, `relworx-return`)
-- Relworx for payments: mobile money prompts (UGX 500 – 5,000,000) and a Visa/Mastercard page (UGX 2,000 – 5,000,000)
+- Supabase: Postgres with row-level security, Auth, Storage, Edge Functions (`direct-order` for orders today; `create-order`, `verify-payment`, `relworx-webhook`, `relworx-return` kept for when online payments return)
 
 ## Run locally
 ```
@@ -20,7 +30,9 @@ npm run dev
 ```
 Environment (`.env`): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (public values).
 
-## Going live with payments (Relworx)
+## Later: online payments (Relworx)
+
+The Relworx functions are still in the repo but the bag no longer calls them. Switching back needs the bag's pay step restored as well as the steps below.
 1. Sign up at https://payments.relworx.com/users/sign_up, create a **business account** and note its **account number**.
 2. Generate an **API key** (dashboard → API keys).
 3. Open the business account → settings and copy the **webhook key**. Set:
