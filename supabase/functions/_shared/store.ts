@@ -124,10 +124,10 @@ export async function buildOrder(db: SupabaseClient, userId: string, buyer: any,
   return { lines, subtotal, discount: subtotal - total, total, cart_ids: cart.map((c: any) => c.id) };
 }
 
-export async function insertOrder(db: SupabaseClient, userId: string, buyer: any, built: any, method: string, test: boolean) {
+export async function insertOrder(db: SupabaseClient, userId: string, buyer: any, built: any, method: string, test: boolean, sellerId: string | null = null) {
   const tx_ref = "KSW-" + Date.now().toString(36).toUpperCase() + "-" + crypto.randomUUID().slice(0, 6).toUpperCase();
   const { data: order, error } = await db.from("orders").insert({
-    buyer_id: userId, buyer_name: buyer.name, phone: buyer.phone, email: buyer.email, method, tx_ref, test,
+    buyer_id: userId, buyer_name: buyer.name, phone: buyer.phone, email: buyer.email, method, tx_ref, test, seller_id: sellerId,
     subtotal: built.subtotal, discount: built.discount, total: built.total, cart_ids: built.cart_ids,
   }).select().single();
   if (error) throw new Error("Could not create the order: " + error.message);
@@ -140,7 +140,7 @@ export async function insertOrder(db: SupabaseClient, userId: string, buyer: any
     if (e2) throw new Error("Could not save an order line: " + e2.message);
     if (l.kind === "service") {
       await db.from("jobs").insert({ order_id: order.id, order_item_id: it.id, service: l.service, tier_label: l.q.tierLabel, speed: l.q.speed, days: l.q.days,
-        price: l.price, buyer_id: userId, buyer_name: buyer.name, buyer_phone: buyer.phone, brief: { ...l.brief, revisions: l.q.revisions, addons: l.q.addons },
+        price: l.price, buyer_id: userId, buyer_name: buyer.name, buyer_phone: buyer.phone, producer_id: l.service_producer ?? null, brief: { ...l.brief, revisions: l.q.revisions, addons: l.q.addons },
         start_date: l.start, due_date: l.due });
     }
   }
@@ -172,6 +172,8 @@ export async function finalize(db: SupabaseClient, orderId: string, providerTx: 
   // studio jobs go to the producer offering that service with the fewest open jobs
   const { data: jobs } = await db.from("jobs").select("*").eq("order_id", orderId).eq("status", "awaiting_payment");
   for (const j of jobs ?? []) {
+    // the buyer already chose (or was given) a producer when ordering direct
+    if (j.producer_id) { await db.from("jobs").update({ status: "assigned" }).eq("id", j.id); continue; }
     const { data: cands } = await db.from("profiles").select("id").eq("role", "producer").contains("services", [j.service]).neq("id", j.buyer_id);
     let pick: string | null = null;
     if (cands?.length) {

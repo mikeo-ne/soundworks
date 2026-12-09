@@ -16,7 +16,7 @@ function Hero({ items, sel, setSel, lowData, setLowData, openPanel, sellBeats })
     <div className="relative max-w-[720px]">
       <h1 className="sign text-yel text-[clamp(34px,6vw,76px)] drop-shadow-[4px_4px_0_#E3261B]">{productsState === 'loading' ? 'Opening the crate…' : productsState === 'error' ? 'Can’t reach the crate right now.' : 'The crate is empty. For now.'}</h1>
       {productsState === 'error' && <p className="mt-5 text-[18px] text-crm/85">Check your connection and reload the page.</p>}
-      {productsState === 'ready' && <><p className="mt-5 text-[18px] text-crm/85 max-w-[560px]">Kampala Soundworks is open for producers. Upload your beats, stems and kits, set your prices, and get paid to MoMo when artists buy.</p>
+      {productsState === 'ready' && <><p className="mt-5 text-[18px] text-crm/85 max-w-[560px]">Kampala Soundworks is where Ugandan producers get found. Put up your beats, stems, kits and studio services, set your prices, and artists pay you directly by MoMo or bank.</p>
         <button onClick={sellBeats} className="mt-6 h-12 px-5 rounded bg-yel text-ink font-extrabold flex items-center gap-2 shadow-[3px_3px_0_#E3261B]"><Ic n="Upload" />Be the first to sell here</button></>}
       {productsState === 'loading' && <div className="mt-6 text-yel"><Spin size={28} /></div>}
     </div></section>);
@@ -26,7 +26,7 @@ function Hero({ items, sel, setSel, lowData, setLowData, openPanel, sellBeats })
     {lowData ? <CrateLite items={items} sel={sel} onPick={setSel} /> : <Suspense fallback={<CrateLite items={items} sel={sel} onPick={setSel} />}><Crate3D items={items} sel={sel} onPick={setSel} onFail={() => setLowData(true)} /></Suspense>}
     <div className="relative z-10 h-full gut flex flex-col justify-end md:justify-center pb-6 md:pb-0 pointer-events-none">
       <div className="max-w-[540px] pointer-events-auto">
-        <h1 className="sign text-yel text-[clamp(30px,5.2vw,68px)] drop-shadow-[4px_4px_0_#E3261B]">Dig the crate.<br />Find your beat.</h1>
+        <h1 className="sign text-yel text-[clamp(30px,5.2vw,68px)] drop-shadow-[4px_4px_0_#E3261B]">Find your producer.<br />Find your beat.</h1>
         <div className="mt-5 md:mt-7 bg-ink/85 md:bg-transparent backdrop-blur md:backdrop-blur-0 rounded-lg p-3 md:p-0 border-2 border-ln md:border-0">
           <div className="flex items-center gap-2 font-mono text-[13px]">
             <span className="px-2 py-0.5 rounded-sm" style={{ background: pal(it.genre).bg, color: pal(it.genre).p }}>{it.genre}</span>
@@ -116,8 +116,8 @@ function Shelf({ items, selId, onSelect, openPanel, sellBeats, producerFilter, s
       : <div className="mt-7 bg-crm plate rounded-md p-10 text-center"><p className="font-extrabold text-lg">{products.length ? (type === 'kit' && !products.some(p => shelfKind(p) === 'kit') ? 'No kits yet. Producers: upload yours from the dashboard.' : type === 'pack' && !products.some(p => shelfKind(p) === 'pack') ? 'No sound packs yet. Producers: upload yours from the dashboard.' : 'Nothing on this shelf matches.') : 'No beats or kits yet.'}</p>
         <p className="text-mut mt-1">{products.length ? (tapped ? 'Try tapping again a little faster or slower.' : 'Clear a filter or two.') : 'Producers are setting up. Check back soon.'}</p></div>}
     {profile?.role !== 'producer' && <div className="mt-10 bg-ink text-crm rounded-md p-5 sm:p-6 grid md:grid-cols-[minmax(0,1fr)_auto] gap-4 items-center" style={{ boxShadow: '6px 6px 0 #E3261B' }}>
-      <div><p className="sign text-yel text-[clamp(24px,3vw,34px)]">Producer? Sell here.</p>
-        <p className="mt-1 text-[15px] text-crm/85">Upload beats with MP3, WAV and stems, drum kits, or sound packs. Set a price per licence, run your own package deals and get paid to MoMo. Buyers only get your files after paying.</p></div>
+      <div><p className="sign text-yel text-[clamp(24px,3vw,34px)]">Producer? Get found here.</p>
+        <p className="mt-1 text-[15px] text-crm/85">List beats with MP3, WAV and stems, drum kits, sound packs and your studio services. Artists order here and pay you directly by MoMo or bank, and their files unlock when you confirm the money arrived.</p></div>
       <button onClick={sellBeats} className="h-12 px-5 rounded bg-yel text-ink font-extrabold flex items-center gap-2 justify-center"><Ic n="Upload" size={18} />Start selling</button>
     </div>}
   </section>);
@@ -179,7 +179,7 @@ function Studio() {
   const opt = on => 'min-h-[48px] px-3 py-2 rounded border-2 text-left font-semibold transition ' + (on ? 'border-yel bg-yel text-ink' : 'border-ln hover:border-crm/60');
   return (<section id="studio" className="relative z-10 bg-ink gut py-16">
     <div className="flex flex-wrap items-end gap-4"><h2 className="sign text-yel text-[clamp(36px,5vw,64px)] mr-auto">Studio work</h2>
-      <p className="max-w-[460px] text-[16px] text-crm/85">Mixing, mastering and beat remakes, quoted live. When you pay, the job goes to a producer who offers that service, matched automatically.</p></div>
+      <p className="max-w-[460px] text-[16px] text-crm/85">Mixing, mastering and beat remakes from Ugandan producers, quoted live. Pick a producer when you order, or get the one with the shortest queue, then pay them directly.</p></div>
     <div className="mt-8 grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start">
       <div className="grid gap-6">
         <div className="grid grid-cols-3 gap-2">{Object.entries(SERVICES).map(([k, s]) => <button key={k} aria-pressed={c.service === k} onClick={() => setC({ service: k, tier: s.tiers[0][0], speed: c.speed, extra: 0, addons: [] })}
@@ -200,7 +200,7 @@ function Studio() {
       </div>
       <aside className="bg-crm text-ink rounded-md p-5 plate lg:sticky lg:top-24" style={{ boxShadow: '6px 6px 0 #FFD21F' }}>
         <p className="text-[14px] font-semibold text-mut">{S.name} · {q.tier[1]} · {q.sp[1]}</p>
-        {counts && <p className="text-[13px] text-mut">{counts[c.service] ? counts[c.service] + ' producer' + (counts[c.service] > 1 ? 's' : '') + ' on call' : 'Handled by the Kampala Soundworks studio'}</p>}
+        {counts && <p className="text-[13px] text-mut">{counts[c.service] ? counts[c.service] + ' producer' + (counts[c.service] > 1 ? 's' : '') + ' on call' : 'No producer on call yet'}</p>}
         <p className="sign text-[clamp(34px,4.4vw,52px)] num mt-1 whitespace-nowrap">{money(q.total, cur)}</p>
         <dl className="mt-3 text-[14px] divide-y divide-ink/15 border-y border-ink/15">
           <div className="flex justify-between py-1.5"><dt>Base</dt><dd className="font-mono num">{money(q.base, cur)}</dd></div>
@@ -209,20 +209,19 @@ function Studio() {
           {q.extra > 0 && <div className="flex justify-between py-1.5"><dt>{q.extra} extra revision{q.extra > 1 ? 's' : ''}</dt><dd className="font-mono num">+{money(q.extra * EXTRA_REV, cur)}</dd></div>}
         </dl>
         <ul className="mt-4 grid gap-1 text-[14px]">{S.deliverables.map(d => <li key={d} className="flex gap-2"><span className="text-grn"><Ic n="Check" size={16} /></span>{d}</li>)}</ul>
-        <p className="mt-3 text-[13px] text-mut">You add your files link and notes at checkout.</p>
+        <p className="mt-3 text-[13px] text-mut">You add your files link, notes and producer when you place the order.</p>
         <button onClick={() => addService(c, S.name + ' quote')} className="mt-4 w-full h-12 rounded bg-ink text-yel font-extrabold">Add to bag</button>
       </aside>
     </div>
   </section>);
 }
 
-function PayBand({ test }) {
-  const cards = [['MTN MoMo', '#FFCC00', '#0E0E0E', 'A prompt pops up on your phone. Approve with your PIN.', 'Smartphone'], ['Airtel Money', '#E3261B', '#FFF6DF', 'Same flow on Airtel lines 070, 074 and 075.', 'Smartphone'], ['Visa / Mastercard', '#1F3FD1', '#FFF6DF', 'Pay on a secure card page with your bank’s one-time code.', 'CreditCard']];
+function PayBand() {
+  const cards = [['MTN MoMo', '#FFCC00', '#0E0E0E', 'Send to the producer’s number that comes with your order.', 'Smartphone'], ['Airtel Money', '#E3261B', '#FFF6DF', 'Same on Airtel lines 070, 074 and 075.', 'Smartphone'], ['Bank transfer', '#1F3FD1', '#FFF6DF', 'The producer’s account details come with your order.', 'Landmark']];
   return (<section id="pay" className="relative z-10 bg-ink gut pt-4 pb-20">
     <div className="border-t-2 border-ln pt-14 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-8 items-start">
-      <div><h2 className="sign text-[clamp(34px,4.6vw,58px)]">Pay in<br /><span className="text-yel">shillings.</span></h2>
-        <ul className="mt-5 grid gap-2 text-[16px] text-crm/90">{['Every price is set in UGX. USD is only a guide.', 'Downloads unlock in My library the moment payment clears.', 'Keep things in your bag and check out later, on any device.', 'Make an offer on any exclusive. Pay only if it’s accepted.'].map(t => <li key={t} className="flex gap-2"><span className="text-yel mt-1"><Ic n="Check" size={16} /></span>{t}</li>)}</ul>
-        {test && <p className="mt-4 text-[14px] rounded bg-red text-crm p-3 font-bold">Payments are in test mode: checkout completes without charging anyone.</p>}</div>
+      <div><h2 className="sign text-[clamp(34px,4.6vw,58px)]">Pay the<br /><span className="text-yel">producer direct.</span></h2>
+        <ul className="mt-5 grid gap-2 text-[16px] text-crm/90">{['Place your order here. Every price is set in UGX.', 'Pay the producer straight to their MoMo, Airtel Money or bank account.', 'Send them your proof on WhatsApp or email, right from your order.', 'Files and licences unlock in My library as soon as they confirm.', 'Make an offer on any exclusive. Pay only if it’s accepted.'].map(t => <li key={t} className="flex gap-2"><span className="text-yel mt-1"><Ic n="Check" size={16} /></span>{t}</li>)}</ul></div>
       <div className="grid sm:grid-cols-3 gap-4">{cards.map(([n, bg, fg, d, ic], i) => <div key={n} className="rounded-md p-5 plate" style={{ background: bg, color: fg, transform: `rotate(${[-1.5, 1, -0.5][i]}deg)`, boxShadow: '5px 5px 0 #FFF6DF', borderColor: '#FFF6DF' }}>
         <Ic n={ic} size={28} /><p className="sign text-[22px] mt-3 leading-tight">{n}</p><p className="text-[14px] mt-2 font-semibold">{d}</p></div>)}</div>
     </div>
@@ -230,7 +229,7 @@ function PayBand({ test }) {
 }
 
 export function StorePage({ sel, setSel, lowData, setLowData, openPanel, openDoc, sellBeats, pref, setPref, producerFilter, setProducerFilter }) {
-  const { products, settings } = useStore();
+  const { products } = useStore();
   const crate = useMemo(() => products.slice(0, 24), [products]);
   const onSelect = (it, toggle) => { const i = crate.indexOf(it); if (i >= 0) setSel(i); if (toggle) Engine.toggle(it); };
   return (<main>
@@ -238,7 +237,7 @@ export function StorePage({ sel, setSel, lowData, setLowData, openPanel, openDoc
     <Shelf items={crate} selId={crate[sel]?.id} onSelect={onSelect} openPanel={openPanel} sellBeats={sellBeats} producerFilter={producerFilter} setProducerFilter={setProducerFilter} />
     <LicenceFinder pref={pref} setPref={setPref} openDoc={openDoc} />
     <Studio />
-    <PayBand test={settings.payments_mode !== 'live'} />
+    <PayBand />
   </main>);
 }
 export { LICENSES };

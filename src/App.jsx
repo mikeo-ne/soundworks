@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { supabase, callFn, errText } from './lib/supabase';
+import { supabase, errText } from './lib/supabase';
 import { Engine } from './lib/audio';
 import { RATE, ls } from './lib/catalog';
 import { PRODUCT_SELECT, useStore } from './lib/store';
@@ -8,7 +8,7 @@ import { Header, Deck } from './components/Chrome';
 import { StorePage } from './components/StorePage';
 import { BeatPanel } from './components/BeatPanel';
 import { LicenceDoc } from './components/LicenceDoc';
-import { Bag, loadResult } from './components/Bag';
+import { Bag } from './components/Bag';
 import { Auth, NewPassword } from './components/Auth';
 const Dashboard = lazy(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
 import { Library } from './components/Library';
@@ -26,7 +26,7 @@ export default function App() {
   const setLowData = v => { setLowDataRaw(v); ls.set('low', v); };
   const [route, setRoute] = useState(parseHash);
   const [sel, setSelRaw] = useState(0), [panel, setPanel] = useState(null), [doc, setDoc] = useState(null), [bag, setBag] = useState(false), [auth, setAuth] = useState(null);
-  const [pref, setPrefRaw] = useState(() => ls.get('pref', null)), [producerFilter, setProducerFilter] = useState(null), [returned, setReturned] = useState(null), [recovery, setRecovery] = useState(false), [fontsOk, setFontsOk] = useState(false), [getApp, setGetApp] = useState(false);
+  const [pref, setPrefRaw] = useState(() => ls.get('pref', null)), [producerFilter, setProducerFilter] = useState(null), [recovery, setRecovery] = useState(false), [fontsOk, setFontsOk] = useState(false), [getApp, setGetApp] = useState(false);
   const barRef = useRef(null);
   const setPref = p => { setPrefRaw(p); ls.set('pref', p); notify('Default licence saved'); };
 
@@ -43,20 +43,11 @@ export default function App() {
     if (route.page === 'producer' && route.arg) { setProducerFilter(route.arg); setTimeout(() => go('shelf'), 300); }
   }, [route, products.length]); // eslint-disable-line
 
-  // coming back from the Relworx card page, or a password-reset email
+  // password-reset email
   useEffect(() => {
-    const q = new URLSearchParams(location.search), order = q.get('order');
     const { data: sub } = supabase.auth.onAuthStateChange(e => { if (e === 'PASSWORD_RECOVERY') setRecovery(true); });
-    if (order && authReady) {
-      history.replaceState(null, '', location.pathname + location.hash);
-      setBag(true);
-      (async () => {
-        try { await callFn('verify-payment', { order_id: order }); } catch (e) { notify(errText(e), 'err'); }
-        setReturned(await loadResult(order));
-      })();
-    }
     return () => sub.subscription.unsubscribe();
-  }, [authReady]); // eslint-disable-line
+  }, []);
 
   useEffect(() => { let raf = 0; const run = () => { raf = 0; const h = document.documentElement.scrollHeight - window.innerHeight; if (barRef.current) barRef.current.style.transform = 'scaleX(' + (h > 0 ? window.scrollY / h : 0).toFixed(4) + ')'; };
     const on = () => { if (!raf) raf = requestAnimationFrame(run); }; window.addEventListener('scroll', on, { passive: true }); run(); return () => { window.removeEventListener('scroll', on); cancelAnimationFrame(raf); }; }, []);
@@ -108,7 +99,7 @@ export default function App() {
     <Deck fallback={crate[sel]} openPanel={openPanel} step={step} />
     {toast && <div key={toast.id} role="status" className={'fixed z-[70] left-1/2 -translate-x-1/2 top-20 plate rounded px-4 py-2.5 font-bold max-w-[90vw] ' + (toast.tone === 'err' ? 'bg-red text-crm' : 'bg-yel text-ink')}>{toast.m}</div>}
     <BeatPanel it={panel} onClose={closePanel} openDoc={setDoc} openAuth={openAuth} openProducer={pid => { closePanel(); showStore(pid); }} setPanel={setPanel} pref={pref} />
-    <Bag open={bag} onClose={() => setBag(false)} openAuth={m => { setBag(false); openAuth(m); }} openDoc={setDoc} returned={returned} clearReturned={() => setReturned(null)} nav={nav} />
+    <Bag open={bag} onClose={() => setBag(false)} openAuth={m => { setBag(false); openAuth(m); }} openDoc={setDoc} nav={nav} />
     {auth && <Auth mode={auth.mode} role0={auth.role} onClose={() => setAuth(null)} onDone={role => { setAuth(null); if (role === 'producer' && auth.role === 'producer') nav('dashboard'); }} />}
     {recovery && <NewPassword onClose={() => setRecovery(false)} />}
     {getApp && <GetAppModal onClose={() => setGetApp(false)} />}

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { supabase, errText } from '../lib/supabase';
+import { supabase, callFn, errText } from '../lib/supabase';
 import { deliverableUrl } from '../lib/files';
 import { CAPS, GRANTS, GROUP_LABEL, L, SVC_LABEL, dateGB, fmtSize, money, nextTier, priceOf } from '../lib/catalog';
 import { PRODUCT_SELECT, useStore } from '../lib/store';
 import { Cover, Ic, Spin } from './ui';
+import { PayCard } from './PayDirect';
 
 function Downloads({ item, p, links }) {
   const { notify } = useStore();
@@ -58,12 +59,12 @@ function LicenceRow({ item, p, links, openDoc, upgrade }) {
 
 export function Library({ openDoc, openBag, openPanel }) {
   const { uid, profile, cur, addRef } = useStore();
-  const [tab, setTab] = useState('licences'), [d, setD] = useState(null);
+  const [tab, setTab] = useState(() => (location.hash.includes('orders') ? 'orders' : 'licences')), [d, setD] = useState(null);
   const load = useCallback(async () => {
     const [items, orders, jobs, offers] = await Promise.all([
       supabase.from('order_items').select('*, orders!inner(status,paid_at,test)').eq('buyer_id', uid).in('kind', ['beat', 'kit']).eq('orders.status', 'paid').order('created_at', { ascending: false }),
-      supabase.from('orders').select('*, order_items(title,kind,tier,price)').eq('buyer_id', uid).order('created_at', { ascending: false }).limit(100),
-      supabase.from('jobs').select('*').eq('buyer_id', uid).neq('status', 'awaiting_payment').order('created_at', { ascending: false }),
+      supabase.from('orders').select('*, order_items(title,kind,tier,price,config), seller:profiles!orders_seller_id_fkey(name)').eq('buyer_id', uid).order('created_at', { ascending: false }).limit(100),
+      supabase.from('jobs').select('*').eq('buyer_id', uid).in('status', ['assigned', 'in_progress', 'delivered']).order('created_at', { ascending: false }),
       supabase.from('offers').select('*').eq('buyer_id', uid).order('created_at', { ascending: false })]);
     const pids = [...new Set([...(items.data || []).map(i => i.product_id), ...(offers.data || []).map(o => o.product_id)].filter(Boolean))];
     const [prods, links] = pids.length ? await Promise.all([supabase.from('products').select(PRODUCT_SELECT).in('id', pids), supabase.from('product_links').select('*').in('product_id', pids)]) : [{ data: [] }, { data: [] }];
@@ -73,24 +74,21 @@ export function Library({ openDoc, openBag, openPanel }) {
   const upgrade = async (item, to) => { await addRef('upgrade', item.id, { to }, 'Upgrade to ' + L(to).label + ' added to your bag'); openBag(); };
   const payOffer = async o => { await addRef('offer', o.id, null, 'Accepted offer added to your bag'); openBag(); };
   if (!d) return <section className="gut py-16 text-yel"><Spin size={28} /></section>;
-  const T = [['licences', 'Licences + downloads', d.items.length], ['jobs', 'Studio jobs', d.jobs.length], ['orders', 'Orders', d.orders.length], ['offers', 'Offers', d.offers.length]];
+  const unpaid = d.orders.filter(o => o.status === 'pending').length;
+  const T = [['licences', 'Licences + downloads', d.items.length], ['jobs', 'Studio jobs', d.jobs.length], ['orders', unpaid ? 'Orders · ' + unpaid + ' to pay' : 'Orders', d.orders.length], ['offers', 'Offers', d.offers.length]];
   return (<section className="gut py-8 min-h-[80svh]">
     <p className="font-mono text-[13px] text-mut2">MY LIBRARY</p><h1 className="sign text-yel text-[clamp(30px,4.4vw,52px)] break-words">{profile?.name || 'You'}</h1>
     <div className="mt-5 flex gap-1 overflow-x-auto border-b-2 border-ln">{T.map(([id, l, n]) => <button key={id} onClick={() => setTab(id)} aria-current={tab === id} className={'h-11 px-4 shrink-0 font-extrabold border-b-4 -mb-[2px] whitespace-nowrap ' + (tab === id ? 'border-yel text-yel' : 'border-transparent text-mut2')}>{l} <span className="font-mono text-[12px]">{n}</span></button>)}</div>
     <div className="mt-5 max-w-[900px]">
       {tab === 'licences' && (d.items.length ? <ul className="grid gap-3">{d.items.map(i => <LicenceRow key={i.id} item={i} p={d.P[i.product_id]} links={d.links} openDoc={openDoc} upgrade={upgrade} />)}</ul>
-        : <p className="text-mut2">Nothing yet. Beats and kits you buy show up here with their licence and download buttons.</p>)}
+        : <p className="text-mut2">Nothing yet. Beats and kits you buy show up here with their licence and download buttons as soon as the producer confirms your payment.{d.orders.some(o => o.status === 'pending') ? ' You have unpaid orders: see Orders.' : ''}</p>)}
       {tab === 'jobs' && (d.jobs.length ? <ul className="grid gap-3">{d.jobs.map(j => { const steps = ['assigned', 'in_progress', 'delivered'], at = steps.indexOf(j.status); return <li key={j.id} className="rounded border-2 border-ln p-3 grid gap-2">
         <p className="font-extrabold">{SVC_LABEL[j.service]} · {j.tier_label}</p><p className="text-[14px]">{j.speed} · deliver by {dateGB(j.due_date, { weekday: 'short', day: 'numeric', month: 'short' })}</p>
         <ol className="grid grid-cols-3 gap-1 text-[12px] font-bold">{steps.map((x, k) => <li key={x} className={'rounded px-2 py-1.5 text-center ' + (at >= k ? 'bg-yel text-ink' : 'bg-ink text-mut2')}>{['Assigned', 'In the studio', 'Delivered'][k]}</li>)}</ol>
         {j.delivery_url && <a href={j.delivery_url} target="_blank" rel="noopener noreferrer" className="h-10 px-3 rounded bg-grn text-crm font-bold inline-flex items-center gap-2 w-max"><Ic n="Download" size={16} />Get your delivered files</a>}
         <p className="text-[13px] text-mut2">Your brief: {j.brief?.notes || 'no notes'}{j.brief?.ref ? ' · ref: ' + j.brief.ref : ''}</p></li>; })}</ul>
         : <p className="text-mut2">Book mixing, mastering or a beat remake and follow it here.</p>)}
-      {tab === 'orders' && (d.orders.length ? <ul className="grid gap-2">{d.orders.map(o => <li key={o.id} className="rounded border-2 border-ln p-3">
-        <p className="flex flex-wrap justify-between gap-3 font-bold"><span className="font-mono text-yel">{o.tx_ref}</span><span>{dateGB(o.created_at)} · <span className={o.status === 'paid' ? 'text-grn' : o.status === 'pending' ? 'text-yel' : 'text-red'}>{o.status}{o.test ? ' (test)' : ''}</span></span></p>
-        <ul className="mt-1 text-[14px]">{o.order_items.map((i, k) => <li key={k} className="flex justify-between gap-3"><span>{i.title} <span className="text-mut2">· {i.kind === 'service' ? 'Studio job' : i.kind === 'upgrade' ? 'Upgrade to ' + L(i.tier).label : L(i.tier).label}</span></span><span className="font-mono num">{money(i.price, cur)}</span></li>)}</ul>
-        <p className="flex justify-between font-bold mt-1 border-t border-ln pt-1"><span>Total</span><span className="font-mono num">{money(o.total, cur)}</span></p>
-        {o.status === 'pending' && o.payment_link && <a href={o.payment_link} className="mt-2 h-9 px-3 rounded bg-yel text-ink font-bold inline-flex items-center">Finish paying</a>}</li>)}</ul>
+      {tab === 'orders' && (d.orders.length ? <ul className="grid gap-2">{d.orders.map(o => <OrderRow key={o.id} o={o} reload={load} />)}</ul>
         : <p className="text-mut2">No orders yet.</p>)}
       {tab === 'offers' && (d.offers.length ? <ul className="grid gap-2">{d.offers.map(o => { const p = d.P[o.product_id]; return <li key={o.id} className="rounded border-2 border-ln p-3 flex flex-wrap items-center gap-3">
         <div className="w-12">{p && <Cover it={p} className="rounded-sm" />}</div><div className="flex-1 min-w-[180px]"><p className="font-bold">{p?.title || 'Beat'} · exclusive</p><p className="text-[13px] text-mut2">Your offer {money(o.amount, cur)} to {p?.producer?.name || 'the producer'}</p></div>
@@ -99,4 +97,25 @@ export function Library({ openDoc, openBag, openPanel }) {
         : <p className="text-mut2">Offers you make on exclusives show up here.</p>)}
     </div>
   </section>);
+}
+
+const STATUS = { pending: ['Waiting for you to pay the producer', 'text-yel'], paid: ['Paid', 'text-grn'], cancelled: ['Cancelled', 'text-red'], failed: ['Payment failed', 'text-red'] };
+function OrderRow({ o, reload }) {
+  const { cur, notify } = useStore();
+  const [pay, setPay] = useState(null), [busy, setBusy] = useState(null);
+  const direct = o.method === 'direct';
+  const show = async () => { if (pay) return setPay(null); setBusy('show'); try { setPay((await callFn('direct-order', { action: 'details', order_id: o.id })).order); } catch (e) { notify(errText(e), 'err'); } setBusy(null); };
+  const cancel = async () => { setBusy('cancel'); try { await callFn('direct-order', { action: 'cancel', order_id: o.id }); notify('Order cancelled'); reload(); } catch (e) { notify(errText(e), 'err'); } setBusy(null); };
+  const st = STATUS[o.status] || [o.status, ''];
+  return (<li className={'rounded border-2 p-3 ' + (o.status === 'pending' && direct ? 'border-yel' : 'border-ln')}>
+    <p className="flex flex-wrap justify-between gap-3 font-bold"><span className="font-mono text-yel">{o.tx_ref}</span><span>{dateGB(o.created_at)} · <span className={st[1]}>{direct || o.status !== 'pending' ? st[0] : 'pending'}{o.test ? ' (test)' : ''}</span></span></p>
+    {o.seller?.name && <p className="text-[14px] text-mut2">From {o.seller.name}</p>}
+    <ul className="mt-1 text-[14px]">{o.order_items.map((i, k) => <li key={k} className="flex justify-between gap-3"><span>{i.title} <span className="text-mut2">· {i.kind === 'service' ? 'Studio job' : i.kind === 'upgrade' ? 'Upgrade to ' + L(i.tier).label : L(i.tier).label}</span></span><span className="font-mono num">{money(i.price, cur)}</span></li>)}</ul>
+    <p className="flex justify-between font-bold mt-1 border-t border-ln pt-1"><span>Total</span><span className="font-mono num">{money(o.total, cur)}</span></p>
+    {direct && o.status === 'pending' && <div className="mt-2 flex flex-wrap gap-2">
+      <button onClick={show} className="h-10 px-4 rounded bg-yel text-ink font-extrabold inline-flex items-center gap-2">{busy === 'show' ? <Spin size={15} /> : <Ic n="HandCoins" size={16} />}{pay ? 'Hide payment details' : 'How to pay ' + (o.seller?.name || 'the producer')}</button>
+      <button onClick={cancel} disabled={!!busy} className="h-10 px-3 rounded border-2 border-ln font-bold text-[14px]">{busy === 'cancel' ? <Spin size={15} /> : 'Cancel order'}</button></div>}
+    {pay && <div className="mt-3"><PayCard o={pay} compact /></div>}
+    {!direct && o.status === 'pending' && o.payment_link && <a href={o.payment_link} className="mt-2 h-9 px-3 rounded bg-yel text-ink font-bold inline-flex items-center">Finish paying</a>}
+  </li>);
 }

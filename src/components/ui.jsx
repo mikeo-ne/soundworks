@@ -4,6 +4,7 @@ import {
   Download, Tag, HandCoins, FileText, Music, LayoutDashboard, Library, Store, LogOut, ArrowLeft, ArrowRight, User, Disc3, Package,
   SlidersHorizontal, Gauge, Wand2, Headphones, Receipt, Wallet, Mic, SkipBack, SkipForward, TrendingUp, Crown, ShieldCheck, Smartphone,
   CreditCard, Landmark, CheckCircle2, Circle, FileAudio, Trash2, Eye, EyeOff, Pencil, Lock, Link, Image, AlertTriangle, RotateCcw, Users, Mail,
+  MessageCircle, Phone, Copy,
 } from 'lucide-react';
 import { coverUrl } from '../lib/covers';
 import { Engine, fakePeaks, useAudioVer, useProgress } from '../lib/audio';
@@ -12,7 +13,7 @@ import { mmss, pal } from '../lib/catalog';
 const ICONS = { Play, Pause, Loader2, ChevronLeft, ChevronRight, ShoppingBag, ShoppingCart, X, Check, Plus, Minus, Upload, Search, Heart, Share2,
   Download, Tag, HandCoins, FileText, Music, LayoutDashboard, Library, Store, LogOut, ArrowLeft, ArrowRight, User, Disc3, Package,
   SlidersHorizontal, Gauge, Wand2, Headphones, Receipt, Wallet, Mic, SkipBack, SkipForward, TrendingUp, Crown, ShieldCheck, Smartphone,
-  CreditCard, Landmark, CheckCircle2, Circle, FileAudio, Trash2, Eye, EyeOff, Pencil, Lock, Link, Image, AlertTriangle, RotateCcw, Users, Mail };
+  CreditCard, Landmark, CheckCircle2, Circle, FileAudio, Trash2, Eye, EyeOff, Pencil, Lock, Link, Image, AlertTriangle, RotateCcw, Users, Mail, MessageCircle, Phone, Copy };
 
 export function Ic({ n, size = 18, className = '' }) {
   const C = ICONS[n];

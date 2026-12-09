@@ -1,42 +1,46 @@
 import { useCallback, useEffect, useState } from 'react';
-import { supabase, errText } from '../lib/supabase';
+import { supabase, callFn, errText } from '../lib/supabase';
 import { removeDeliverables } from '../lib/files';
 import { Engine } from '../lib/audio';
-import { AIRTEL, L, LICENSES, MTN, SVC_LABEL, ago, dateGB, kUGX, money, normPhone, priceOf, tiersFor, fromPrice, isPack } from '../lib/catalog';
+import { L, LICENSES, SVC_LABEL, ago, dateGB, kUGX, money, priceOf, tiersFor, fromPrice, isPack } from '../lib/catalog';
 import { PRODUCT_SELECT, useStore } from '../lib/store';
 import { ProductForm } from './ProductForm';
 import { ProducerTagPanel } from './TagPanel';
 import { Cover, ErrLine, Ic, Kpi, Panel, Spin, inputCls, lbl } from './ui';
+import { PayDetailsPanel, waLink } from './PayDirect';
 
-const TABS = [['overview', 'Overview', 'LayoutDashboard'], ['listings', 'My listings', 'Disc3'], ['upload', 'Upload', 'Upload'], ['sales', 'Sales', 'Receipt'], ['offers', 'Offers', 'HandCoins'],
-  ['jobs', 'Studio jobs', 'Headphones'], ['deals', 'Deals', 'Tag'], ['payouts', 'Payouts', 'Wallet'], ['profile', 'Profile', 'User']];
+const TABS = [['overview', 'Overview', 'LayoutDashboard'], ['orders', 'Orders', 'ShoppingBag'], ['listings', 'My listings', 'Disc3'], ['upload', 'Upload', 'Upload'], ['sales', 'Sales', 'Receipt'], ['offers', 'Offers', 'HandCoins'],
+  ['jobs', 'Studio jobs', 'Headphones'], ['deals', 'Deals', 'Tag'], ['payouts', 'Get paid', 'Wallet'], ['profile', 'Profile', 'User']];
 
 export function Dashboard({ openDoc, openPanel, showStore }) {
   const { uid, profile, account, refreshMe, notify, cur, settings, loadProducts } = useStore();
-  const [tab, setTab] = useState('overview'), [d, setD] = useState(null), [edit, setEdit] = useState(null), [del, setDel] = useState(null), [busy, setBusy] = useState(null);
+  const [tab, setTab] = useState(() => (profile?.pay_ready ? 'overview' : 'payouts')), [d, setD] = useState(null), [edit, setEdit] = useState(null), [del, setDel] = useState(null), [busy, setBusy] = useState(null);
   const load = useCallback(async () => {
-    const [mine, sales, offers, jobs, payouts, earn] = await Promise.all([
+    const [mine, sales, offers, jobs, payouts, earn, orders] = await Promise.all([
       supabase.from('products').select(PRODUCT_SELECT).eq('producer_id', uid).order('created_at', { ascending: false }),
-      supabase.from('order_items').select('*, orders!inner(status,paid_at,test)').eq('producer_id', uid).eq('orders.status', 'paid').order('created_at', { ascending: false }).limit(500),
+      supabase.from('order_items').select('*, orders!inner(status,paid_at,test,method)').eq('producer_id', uid).eq('orders.status', 'paid').order('created_at', { ascending: false }).limit(500),
       supabase.from('offers').select('*').eq('producer_id', uid).order('created_at', { ascending: false }),
-      supabase.from('jobs').select('*').eq('producer_id', uid).order('created_at', { ascending: false }),
+      supabase.from('jobs').select('*, orders(method)').eq('producer_id', uid).neq('status', 'cancelled').order('created_at', { ascending: false }),
       supabase.from('payouts').select('*').eq('producer_id', uid).order('created_at', { ascending: false }),
-      supabase.rpc('producer_earnings', { pid: uid })]);
-    setD({ mine: mine.data || [], sales: sales.data || [], offers: offers.data || [], jobs: jobs.data || [], payouts: payouts.data || [], earn: earn.data || {} });
+      supabase.rpc('producer_earnings', { pid: uid }),
+      supabase.from('orders').select('*, order_items(title,kind,tier,price,config)').eq('seller_id', uid).order('created_at', { ascending: false }).limit(200)]);
+    setD({ mine: mine.data || [], sales: sales.data || [], offers: offers.data || [], jobs: jobs.data || [], payouts: payouts.data || [], earn: earn.data || {}, orders: orders.data || [] });
   }, [uid]);
   useEffect(() => { load(); }, [load]);
   const done = () => { load(); loadProducts(); };
   if (!d) return <section className="gut py-16 text-yel"><Spin size={28} /></section>;
 
   const share = settings.engineer_share, fee = settings.store_fee;
-  const pend = d.offers.filter(o => o.status === 'pending'), openJobs = d.jobs.filter(j => j.status !== 'delivered');
+  const pend = d.offers.filter(o => o.status === 'pending'), openJobs = d.jobs.filter(j => j.status === 'assigned' || j.status === 'in_progress');
+  const unpaid = d.orders.filter(o => o.status === 'pending'), ready = !!profile?.pay_ready;
+  const net = s => s.orders.method === 'direct' ? s.price : s.price * (1 - fee);
   const day0 = new Date(); day0.setHours(0, 0, 0, 0);
   const real = d.sales.filter(s => !s.orders.test);
-  const series = Array.from({ length: 30 }, (_, i) => { const a = day0.getTime() - (29 - i) * 864e5; return real.filter(s => { const x = +new Date(s.orders.paid_at); return x >= a && x < a + 864e5; }).reduce((t, s) => t + s.price * (1 - fee), 0); });
+  const series = Array.from({ length: 30 }, (_, i) => { const a = day0.getTime() - (29 - i) * 864e5; return real.filter(s => { const x = +new Date(s.orders.paid_at); return x >= a && x < a + 864e5; }).reduce((t, s) => t + net(s), 0); });
   const last30 = series.reduce((a, v) => a + v, 0), mx = Math.max(...series, 1), plays = d.mine.reduce((a, p) => a + (p.plays || 0), 0);
   const perItem = d.mine.map(p => { const ss = real.filter(s => s.product_id === p.id); return { p, n: ss.length, amt: ss.reduce((a, s) => a + s.price, 0) }; }).sort((a, b) => b.amt - a.amt);
   const topMax = Math.max(...perItem.map(x => x.amt), 1);
-  const todo = [['Add your MoMo or Airtel payout number', !!account?.payout_number, 'payouts'], ['Upload your first beat or kit', d.mine.length > 0, 'upload'], ['Choose your studio services', (profile?.services || []).length > 0, 'profile'], ['Upload your own voice tag (optional)', !!profile?.tag_path, 'profile']];
+  const todo = [['Add how buyers pay you (MoMo or bank)', ready, 'payouts'], ['Upload your first beat or kit', d.mine.length > 0, 'upload'], ['Choose your studio services', (profile?.services || []).length > 0, 'profile'], ['Upload your own voice tag (optional)', !!profile?.tag_path, 'profile']];
   const setStatus = async (p, status) => { setBusy(p.id); const { error } = await supabase.from('products').update({ status }).eq('id', p.id); setBusy(null); if (error) return notify(errText(error), 'err'); notify(p.title + (status === 'hidden' ? ' hidden from the store' : ' is live again')); done(); };
   const remove = async p => {
     setBusy(p.id);
@@ -52,7 +56,7 @@ export function Dashboard({ openDoc, openPanel, showStore }) {
     <thead><tr className="text-left text-mut2"><th className="py-2 pr-3 font-semibold">When</th><th className="py-2 pr-3 font-semibold">Item</th><th className="py-2 pr-3 font-semibold hidden sm:table-cell">Buyer</th><th className="py-2 text-right font-semibold">You get</th></tr></thead>
     <tbody>{rows.map(s => <tr key={s.id} className="border-t border-ln"><td className="py-2 pr-3 text-mut2 whitespace-nowrap">{ago(s.orders.paid_at)}</td>
       <td className="py-2 pr-3"><span className="font-bold">{s.title}</span><span className="block text-[12px] text-mut2">{s.kind === 'upgrade' ? 'Upgrade to ' + L(s.tier).label : L(s.tier).label}{s.config?.free ? ' · free in package deal' : ''}{s.orders.test ? ' · test' : ''}</span></td>
-      <td className="py-2 pr-3 hidden sm:table-cell">{s.buyer_name}</td><td className="py-2 text-right font-mono num whitespace-nowrap">{money(Math.round(s.price * (1 - fee)), cur)}</td></tr>)}</tbody></table></div>
+      <td className="py-2 pr-3 hidden sm:table-cell">{s.buyer_name}</td><td className="py-2 text-right font-mono num whitespace-nowrap">{money(Math.round(net(s)), cur)}</td></tr>)}</tbody></table></div>
     : <p className="text-mut2">No sales yet. Share your listings and they’ll show up here.</p>;
 
   return (<section className="gut py-8 min-h-[80svh]">
@@ -64,17 +68,18 @@ export function Dashboard({ openDoc, openPanel, showStore }) {
     <div className="mt-6 grid gap-6 lg:grid-cols-[210px_minmax(0,1fr)] items-start">
       <nav className="grid grid-cols-3 sm:grid-cols-5 lg:flex lg:flex-col gap-1.5 lg:sticky lg:top-20" aria-label="Dashboard">
         {TABS.map(([id, l, ic]) => <button key={id} onClick={() => { setTab(id); setEdit(null); }} aria-current={tab === id} className={'min-h-[44px] px-2 lg:px-3 rounded flex items-center justify-center lg:justify-start gap-1.5 font-bold text-[13px] lg:text-[15px] leading-tight text-center lg:text-left border-2 lg:border-0 ' + (tab === id ? 'bg-yel text-ink border-yel' : 'hover:bg-char text-crm border-ln')}>
-          <span className="hidden sm:inline-flex"><Ic n={ic} size={16} /></span>{l}{id === 'offers' && pend.length > 0 && <span className="ml-auto text-[12px] bg-red text-crm rounded-full px-1.5">{pend.length}</span>}{id === 'jobs' && openJobs.length > 0 && <span className="ml-auto text-[12px] bg-red text-crm rounded-full px-1.5">{openJobs.length}</span>}</button>)}
+          <span className="hidden sm:inline-flex"><Ic n={ic} size={16} /></span>{l}{id === 'offers' && pend.length > 0 && <span className="ml-auto text-[12px] bg-red text-crm rounded-full px-1.5">{pend.length}</span>}{id === 'orders' && unpaid.length > 0 && <span className="ml-auto text-[12px] bg-red text-crm rounded-full px-1.5">{unpaid.length}</span>}{id === 'payouts' && !ready && <span className="ml-auto text-[12px] bg-red text-crm rounded-full px-1.5">!</span>}{id === 'jobs' && openJobs.length > 0 && <span className="ml-auto text-[12px] bg-red text-crm rounded-full px-1.5">{openJobs.length}</span>}</button>)}
       </nav>
       <div className="grid gap-5 min-w-0">
         {tab === 'overview' && <>
           {todo.some(t => !t[1]) && <Panel title="Get your store selling"><ul className="grid sm:grid-cols-3 gap-2">{todo.map(([l, ok, t]) => <li key={l}><button onClick={() => !ok && setTab(t)} className={'w-full text-left rounded border-2 p-3 flex gap-2 ' + (ok ? 'border-grn text-grn' : 'border-yel hover:bg-yel hover:text-ink')}><Ic n={ok ? 'CheckCircle2' : 'Circle'} size={18} /><span className="font-bold">{l}</span></button></li>)}</ul></Panel>}
+          {unpaid.length > 0 && <button onClick={() => setTab('orders')} className="text-left rounded-md bg-yel text-ink p-4 font-bold flex items-center gap-3"><Ic n="ShoppingBag" size={20} />{unpaid.length} order{unpaid.length > 1 ? 's' : ''} waiting for payment. When the money reaches you, mark {unpaid.length > 1 ? 'them' : 'it'} paid to release the files.<Ic n="ArrowRight" size={18} /></button>}
           {pend.length > 0 && <button onClick={() => setTab('offers')} className="text-left rounded-md bg-red text-crm p-4 font-bold flex items-center gap-3"><Ic n="HandCoins" size={20} />{pend.length} offer{pend.length > 1 ? 's' : ''} waiting for your answer<Ic n="ArrowRight" size={18} /></button>}
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-            <Kpi label="Earned, last 30 days" value={money(last30, cur)} sub={'after the ' + Math.round(fee * 100) + '% store fee'} tone="text-yel" />
+            <Kpi label="Earned, last 30 days" value={money(last30, cur)} sub="paid to you directly" tone="text-yel" />
             <Kpi label="Sales, last 30 days" value={real.filter(s => +new Date(s.orders.paid_at) >= day0.getTime() - 29 * 864e5).length} sub={d.mine.length + ' listings'} />
             <Kpi label="Plays, all time" value={plays.toLocaleString('en-US')} />
-            <Kpi label="Ready to pay out" value={money(d.earn.balance || 0, cur)} sub={account?.payout_number ? 'to ' + account.payout_number : 'add a payout number'} />
+            <Kpi label="Orders waiting for payment" value={unpaid.length} sub={unpaid.length ? money(unpaid.reduce((a, o) => a + o.total, 0), cur) + ' to come' : 'none right now'} />
           </div>
           <Panel title={money(last30, cur) + ' earned in the last 30 days'}>
             <div className="flex items-end gap-[3px] h-[170px]" role="img" aria-label="Daily earnings, last 30 days">{series.map((v, i) => <div key={i} className="flex-1 h-full flex items-end group relative">
@@ -108,10 +113,15 @@ export function Dashboard({ openDoc, openPanel, showStore }) {
               : <div className="text-center py-10"><p className="font-bold">No listings yet.</p><button onClick={() => setTab('upload')} className="mt-3 h-11 px-4 rounded bg-yel text-ink font-extrabold">Upload your first beat or kit</button></div>}
           </Panel>)}
 
-        {tab === 'upload' && <Panel title="Upload a beat, kit or sound pack"><ProductForm onDone={() => { done(); setTab('listings'); }} /></Panel>}
+        {tab === 'upload' && (ready ? <Panel title="Upload a beat, kit or sound pack"><ProductForm onDone={() => { done(); setTab('listings'); }} /></Panel>
+          : <Panel title="First, tell buyers how to pay you"><PayDetailsPanel intro="Buyers pay you directly by mobile money or bank, then you confirm and their files unlock. Add your details before you upload: without them, nobody can order from you." /></Panel>)}
+        {tab === 'orders' && <Panel title="Orders">
+          <p className="text-[14px] text-mut2 mb-3">Buyers place orders here and pay you directly. Check the money has reached your MoMo or bank, then mark the order paid: their files, licence and studio job unlock straight away. If they don’t pay, cancel it.</p>
+          {!ready && <p className="mb-3 rounded bg-red text-crm p-3 font-bold text-[14px]">Add your payment details in Get paid, or buyers can’t order from you.</p>}
+          {d.orders.length ? <ul className="grid gap-3">{d.orders.map(o => <SellerOrder key={o.id} o={o} reload={done} />)}</ul> : <p className="text-mut2">No orders yet.</p>}</Panel>}
 
-        {tab === 'sales' && <><div className="grid grid-cols-2 xl:grid-cols-4 gap-3"><Kpi label="Gross sales" value={money(d.earn.gross || 0, cur)} /><Kpi label={'Store fee (' + Math.round(fee * 100) + '%)'} value={money(d.earn.fee || 0, cur)} />
-          <Kpi label="Studio jobs (your share)" value={money(d.earn.jobs_net || 0, cur)} /><Kpi label="Your earnings" value={money((d.earn.sales_net || 0) + (d.earn.jobs_net || 0), cur)} tone="text-yel" /></div>
+        {tab === 'sales' && <><div className="grid grid-cols-2 xl:grid-cols-4 gap-3"><Kpi label="Beat and kit sales" value={money(real.reduce((a, s) => a + net(s), 0), cur)} tone="text-yel" /><Kpi label="Sales" value={real.length} />
+          <Kpi label="Studio jobs paid" value={money(d.orders.filter(o => o.status === 'paid').reduce((a, o) => a + o.order_items.filter(i => i.kind === 'service').reduce((b, i) => b + i.price, 0), 0), cur)} /><Kpi label="Waiting for payment" value={money(unpaid.reduce((a, o) => a + o.total, 0), cur)} /></div>
           <Panel title="Every sale"><SaleRows rows={d.sales} /></Panel></>}
 
         {tab === 'offers' && <Panel title="Offers on your exclusives">
@@ -124,11 +134,11 @@ export function Dashboard({ openDoc, openPanel, showStore }) {
             : <p className="text-mut2">No offers yet. Turn on offers in Deals + licences to receive them.</p>}</Panel>}
 
         {tab === 'jobs' && <Panel title="Studio jobs assigned to you">
-          <p className="text-[14px] text-mut2 mb-3">{(profile?.services || []).length ? 'You take on ' + profile.services.map(x => SVC_LABEL[x].toLowerCase()).join(', ') + '. New bookings go to the producer with the fewest open jobs. You keep ' + Math.round(share * 100) + '% of each job once delivered.' : 'You are not taking studio work yet. Turn it on in Profile.'}</p>
+          <p className="text-[14px] text-mut2 mb-3">{(profile?.services || []).length ? 'You take on ' + profile.services.map(x => SVC_LABEL[x].toLowerCase()).join(', ') + '. New bookings go to the producer with the fewest open jobs. Buyers can also pick you by name. They pay you directly.' : 'You are not taking studio work yet. Turn it on in Profile.'}</p>
           {d.jobs.length ? <ul className="grid gap-3">{d.jobs.map(j => <JobCard key={j.id} j={j} share={share} reload={load} />)}</ul> : <p className="text-mut2">No jobs yet.</p>}</Panel>}
 
         {tab === 'deals' && <DealsTab profile={profile} account={account} refreshMe={refreshMe} notify={notify} openDoc={openDoc} sample={d.mine.find(m => m.type === 'beat')} />}
-        {tab === 'payouts' && <PayoutsTab d={d} account={account} refreshMe={refreshMe} notify={notify} reload={load} />}
+        {tab === 'payouts' && <PayoutsTab d={d} />}
         {tab === 'profile' && <ProfileTab profile={profile} refreshMe={refreshMe} notify={notify} />}
       </div>
     </div>
@@ -139,9 +149,9 @@ function JobCard({ j, share, reload }) {
   const { notify, cur } = useStore(); const [url, setUrl] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const step = async status => { setBusy(true); setErr('');
     const { error } = await supabase.rpc('set_job_status', { jid: j.id, new_status: status, url: status === 'delivered' ? url.trim() : null }); setBusy(false);
-    if (error) return setErr(errText(error)); notify(status === 'in_progress' ? 'Job started. Message ' + j.buyer_name + ' on WhatsApp.' : 'Delivered. Your share is added to your balance.'); reload(); };
+    if (error) return setErr(errText(error)); notify(status === 'in_progress' ? 'Job started. Message ' + j.buyer_name + ' on WhatsApp.' : 'Delivered. ' + j.buyer_name + ' can get the files in their library.'); reload(); };
   return (<li className={'rounded border-2 p-3 grid gap-2 ' + (j.status === 'delivered' ? 'border-ln' : 'border-yel')}>
-    <div className="flex flex-wrap items-start gap-2"><div className="mr-auto"><p className="font-extrabold">{SVC_LABEL[j.service]} · {j.tier_label}</p><p className="text-[13px] text-mut2">{j.buyer_name} · WhatsApp {j.buyer_phone} · {j.speed}</p></div>
+    <div className="flex flex-wrap items-start gap-2"><div className="mr-auto"><p className="font-extrabold">{SVC_LABEL[j.service]} · {j.tier_label}</p><p className="text-[13px] text-mut2">{j.buyer_name} · {waLink(j.buyer_phone) ? <a href={waLink(j.buyer_phone)} target="_blank" rel="noopener noreferrer" className="underline text-yel">WhatsApp {j.buyer_phone}</a> : 'WhatsApp ' + j.buyer_phone} · {j.speed}</p></div>
       <span className={'text-[12px] font-mono px-2 py-1 rounded-sm ' + (j.status === 'delivered' ? 'bg-grn text-crm' : j.status === 'in_progress' ? 'bg-yel text-ink' : 'bg-red text-crm')}>{j.status.replace('_', ' ')}</span></div>
     <dl className="grid sm:grid-cols-2 gap-x-4 gap-y-1 text-[14px] bg-ink rounded p-2.5">
       <div><dt className="text-mut2 text-[12px]">Files</dt><dd className="break-all">{/^https:\/\//.test(j.brief?.stems || '') ? <a href={j.brief.stems} target="_blank" rel="noopener noreferrer" className="underline text-yel">{j.brief.stems}</a> : 'None sent'}</dd></div>
@@ -149,7 +159,7 @@ function JobCard({ j, share, reload }) {
       <div className="sm:col-span-2"><dt className="text-mut2 text-[12px]">Notes</dt><dd className="whitespace-pre-line">{j.brief?.notes || 'No notes'}</dd></div>
       <div><dt className="text-mut2 text-[12px]">Includes</dt><dd>{j.brief?.revisions} revisions{j.brief?.addons?.length ? ' · ' + j.brief.addons.join(', ') : ''}</dd></div>
       <div><dt className="text-mut2 text-[12px]">Start → deliver by</dt><dd className="font-bold">{dateGB(j.start_date, { day: 'numeric', month: 'short' })} → {dateGB(j.due_date, { weekday: 'short', day: 'numeric', month: 'short' })}</dd></div></dl>
-    <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-[14px] num mr-auto">You earn {money(Math.floor(j.price * share), cur)}</span>
+    <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-[14px] num mr-auto">{j.orders?.method === 'direct' ? 'Job price ' + money(j.price, cur) : 'You earn ' + money(Math.floor(j.price * share), cur)}</span>
       {j.status === 'assigned' && <button disabled={busy} onClick={() => step('in_progress')} className="h-10 px-4 rounded bg-yel text-ink font-extrabold">Start job</button>}
       {j.status === 'delivered' && j.delivery_url && <a href={j.delivery_url} target="_blank" rel="noopener noreferrer" className="text-[13px] underline">Delivered files</a>}</div>
     {j.status === 'in_progress' && <div className="grid sm:grid-cols-[minmax(0,1fr)_auto] gap-2"><input id={'dl-' + j.id} className={inputCls} placeholder="https:// link to the finished files" value={url} onChange={e => setUrl(e.target.value)} />
@@ -182,26 +192,41 @@ function DealsTab({ profile, account, refreshMe, notify, openDoc, sample }) {
   </>);
 }
 
-function PayoutsTab({ d, account, refreshMe, notify, reload }) {
-  const { cur, settings } = useStore();
-  const [pay, setPay] = useState({ net: account?.payout_network || 'mtn', num: account?.payout_number || '' }), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  const savePay = async () => { const n = normPhone(pay.num); const ok = pay.net === 'mtn' ? MTN.includes(n.slice(0, 3)) : AIRTEL.includes(n.slice(0, 3));
-    if (!/^07\d{8}$/.test(n) || !ok) return setErr(pay.net === 'mtn' ? 'MTN numbers start 076, 077, 078 or 079.' : 'Airtel numbers start 070, 074 or 075.');
-    setErr(''); const { error } = await supabase.from('accounts').update({ payout_number: n, payout_network: pay.net }).eq('id', account.id); if (error) return setErr(errText(error)); await refreshMe(); notify('Payout number saved'); };
-  const request = async () => { setBusy(true); const { error } = await supabase.rpc('request_payout'); setBusy(false); if (error) return notify(errText(error), 'err'); notify('Payout requested. The store sends it to your phone.'); reload(); };
+function PayoutsTab({ d }) {
+  const { cur, profile } = useStore();
   const bal = d.earn.balance || 0;
   return (<>
-    <div className="grid grid-cols-2 gap-3"><Kpi label="Ready to pay out" value={money(bal, cur)} tone="text-yel" /><Kpi label="Paid out so far" value={money(d.earn.paid_out || 0, cur)} /></div>
-    <Panel title="Where we send your money">
-      <div className="grid sm:grid-cols-[auto_minmax(0,1fr)_auto] gap-2 items-start">
-        <div className="flex gap-1">{[['mtn', 'MTN MoMo'], ['airtel', 'Airtel Money']].map(([v, l]) => <button key={v} aria-pressed={pay.net === v} onClick={() => setPay(p => ({ ...p, net: v }))} className={'h-11 px-3 rounded border-2 font-bold whitespace-nowrap ' + (pay.net === v ? 'border-yel bg-yel text-ink' : 'border-ln')}>{l}</button>)}</div>
-        <input id="po-num" inputMode="tel" className={inputCls} value={pay.num} onChange={e => setPay(p => ({ ...p, num: e.target.value }))} placeholder="0772 123 456" />
-        <button onClick={savePay} className="h-11 px-4 rounded bg-yel text-ink font-extrabold">Save</button></div>
-      <ErrLine>{err}</ErrLine>
-      <button onClick={request} disabled={busy || bal < settings.min_payout || !account?.payout_number} className="mt-4 h-12 px-5 rounded bg-grn text-crm font-extrabold disabled:opacity-40">{busy ? <Spin /> : 'Request payout of ' + money(bal, cur)}</button>
-      <p className="text-[13px] text-mut2 mt-2">Minimum {money(settings.min_payout, 'UGX')}. Test orders never count. The store sends requested payouts to your number, usually within 2 working days.</p></Panel>
-    <Panel title="History">{d.payouts.length ? <ul className="grid gap-1.5">{d.payouts.map(p => <li key={p.id} className="flex flex-wrap justify-between gap-3 border-t border-ln pt-1.5 text-[14px]"><span>{dateGB(p.created_at)} · to {p.to_number}</span><span className="font-mono num">{money(p.amount, cur)} <span className={p.status === 'paid' ? 'text-grn' : 'text-yel'}>{p.status === 'paid' ? 'Paid' : 'Requested'}</span></span></li>)}</ul> : <p className="text-mut2">No payouts yet.</p>}</Panel>
+    <Panel title="How buyers pay you">
+      {!profile?.pay_ready && <p className="mb-3 rounded bg-red text-crm p-3 font-bold text-[14px]">Buyers can’t order from you until you save these details.</p>}
+      <PayDetailsPanel intro="Buyers order in the store, then pay you directly by mobile money or bank and message you the proof. Your payment details are only shown to a buyer after they place an order with you." /></Panel>
+    {(d.payouts.length > 0 || bal > 0) && <Panel title="Earlier store payouts">
+      {bal > 0 && <p className="mb-2 text-[14px]">Balance from earlier card and MoMo sales: <b className="font-mono num">{money(bal, cur)}</b>. The store sends it to your MoMo number.</p>}
+      {d.payouts.length ? <ul className="grid gap-1.5">{d.payouts.map(p => <li key={p.id} className="flex flex-wrap justify-between gap-3 border-t border-ln pt-1.5 text-[14px]"><span>{dateGB(p.created_at)} · to {p.to_number}</span><span className="font-mono num">{money(p.amount, cur)} <span className={p.status === 'paid' ? 'text-grn' : 'text-yel'}>{p.status === 'paid' ? 'Paid' : 'Requested'}</span></span></li>)}</ul> : null}</Panel>}
   </>);
+}
+
+function SellerOrder({ o, reload }) {
+  const { notify, cur } = useStore();
+  const [busy, setBusy] = useState(null), [sure, setSure] = useState(false);
+  const act = async action => { setBusy(action); try { await callFn('direct-order', { action, order_id: o.id }); notify(action === 'paid' ? 'Marked paid. ' + o.buyer_name + ' can download now.' : 'Order cancelled'); setSure(false); reload(); } catch (e) { notify(errText(e), 'err'); } setBusy(null); };
+  const msg = 'Hi ' + o.buyer_name + ', about your Kampala Soundworks order ' + o.tx_ref + ' (UGX ' + Math.round(o.total).toLocaleString('en-US') + ').';
+  const wa = waLink(o.phone, msg);
+  const pill = o.status === 'paid' ? ['Paid', 'bg-grn text-crm'] : o.status === 'pending' ? ['Waiting for payment', 'bg-yel text-ink'] : ['Cancelled', 'bg-ln text-crm'];
+  return (<li className={'rounded border-2 p-3 grid gap-2 ' + (o.status === 'pending' ? 'border-yel' : 'border-ln')}>
+    <div className="flex flex-wrap items-start gap-2"><div className="mr-auto min-w-0"><p className="font-extrabold break-words">{o.buyer_name}</p>
+      <p className="text-[13px] text-mut2 font-mono">{o.tx_ref} · {ago(o.created_at)}</p></div>
+      <span className={'text-[12px] font-mono px-2 py-1 rounded-sm ' + pill[1]}>{pill[0]}</span></div>
+    <ul className="text-[14px]">{o.order_items.map((i, k) => <li key={k} className="flex justify-between gap-3"><span>{i.title} <span className="text-mut2">· {i.kind === 'service' ? 'Studio job' : i.kind === 'upgrade' ? 'Upgrade to ' + L(i.tier).label : L(i.tier).label}{i.config?.free ? ' · free in deal' : ''}</span></span><span className="font-mono num">{money(i.price, cur)}</span></li>)}</ul>
+    <p className="flex justify-between font-bold border-t border-ln pt-1"><span>Total to receive</span><span className="font-mono num">{money(o.total, cur)}</span></p>
+    <div className="flex flex-wrap gap-2 items-center">
+      {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="h-10 px-3 rounded border-2 border-grn text-grn font-bold inline-flex items-center gap-1.5 text-[14px]"><Ic n="MessageCircle" size={16} />WhatsApp {o.phone}</a>}
+      {o.email && <a href={'mailto:' + o.email + '?subject=' + encodeURIComponent('Your order ' + o.tx_ref)} className="h-10 px-3 rounded border-2 border-ln font-bold inline-flex items-center gap-1.5 text-[14px]"><Ic n="Mail" size={16} />Email</a>}
+      {o.status === 'pending' && (sure ? <><button disabled={!!busy} onClick={() => act('paid')} className="h-10 px-4 rounded bg-grn text-crm font-extrabold">{busy === 'paid' ? <Spin size={15} /> : 'Yes, I received ' + money(o.total, 'UGX')}</button><button onClick={() => setSure(false)} className="h-10 px-2 underline text-[14px]">Not yet</button></>
+        : <><button onClick={() => setSure(true)} className="h-10 px-4 rounded bg-grn text-crm font-extrabold sm:ml-auto">Mark as paid</button>
+          <button disabled={!!busy} onClick={() => act('cancel')} className="h-10 px-3 rounded border-2 border-ln font-bold text-[14px]">{busy === 'cancel' ? <Spin size={15} /> : 'Cancel'}</button></>)}
+    </div>
+    {o.status === 'pending' && <p className="text-[12px] text-mut2">Only mark it paid once the money is in your account. It releases the files and licence and can’t be undone.</p>}
+  </li>);
 }
 
 function ProfileTab({ profile, refreshMe, notify }) {
